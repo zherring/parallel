@@ -31,7 +31,8 @@ export interface FilmPrefs {
   /** Count the credits that are not the person's work (a cameo, a thank-you), see `MINOR_TOGGLE_LABEL`. */
   includeMinor: boolean;
   /**
-   * Give every film a poster, adding rows as needed: on the flat timeline, and in the Depth view. On to begin with: the pages open on every film. Off, the
+   * Give every film a poster: in the Depth view (Films), and on one person's flat timeline, adding rows as needed. The flat timeline of several people is
+   * deck lanes, which give every film a poster whatever this says. On to begin with: the pages open on every film. Off, one person's
    * timeline caps its rows (see `DEFAULT_MAX_ROWS`) and leaves the films past the cap as bare nodes, and the Depth view has no poster for those (see
    * `postersLeftOut`).
    */

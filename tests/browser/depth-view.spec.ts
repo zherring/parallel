@@ -1770,7 +1770,8 @@ test("the gear opens the flat page's settings and Share: Show all films is on, a
   const showAll = sheet.getByRole("checkbox", { name: "Show all films", exact: true });
   await expect(showAll).toBeChecked();
   await expect(showAll).toBeEnabled();
-  await expect(showAll).toHaveAccessibleDescription("Give every film a poster, adding rows as needed.");
+  // A page of several people: the checkbox is about Films alone (their Timeline is deck lanes, with a poster for every film).
+  await expect(showAll).toHaveAccessibleDescription("Give every film a poster in Films. The Timeline always shows them all.");
   await expect(minorToggle(page)).not.toBeChecked();
   // The view control is on the bar from `sm`: the sheet has the same links for a phone only.
   await expect(sheet.getByRole("navigation", { name: "Views", exact: true })).toBeHidden();
@@ -1830,7 +1831,7 @@ test("turning on minor credits in the gear adds them as background posters, fain
 const posterIds = async (page: Page) =>
   (await scene(page).locator("[data-poster]").evaluateAll((all) => all.map((poster) => Number((poster as HTMLElement).dataset.poster)))).sort((a, b) => a - b);
 
-/** On the flat timeline: every film's id, and those it leaves as a bare node (no poster card) while "Show all films" is off. */
+/** On the flat timeline: every film's id, and those it leaves as a bare node (no poster card). */
 async function flatFilms(page: Page) {
   const track = page.getByRole("region", { name: "Film timeline. Scroll sideways to see more years.", exact: true });
   const ids = (selector: string) =>
@@ -1838,9 +1839,8 @@ async function flatFilms(page: Page) {
   return { all: await ids("[data-film]"), nodes: await ids("[data-film-node]") };
 }
 
-test("with Show all films off, Focus has a poster for the films the flat timeline gives a card and none for the ones it leaves as nodes, with minor credits off or on", async ({ page }) => {
-  // The flat page first, every film on it (Show all films is on to begin with, so it has no bare nodes), then with it turned off: its films, and the ones it
-  // leaves as nodes, with the minor credits off and on.
+test("Show all films is about Films alone: off, the flat Timeline of a pair still gives every film a card, and Focus has a poster for fewer, the films made together among them, with minor credits off or on", async ({ page }) => {
+  // The flat page first: a pair's lanes are deck lanes, with a card for every film and no bare node, whatever "Show all films" says.
   await page.goto(`${PEOPLE_PATH}?view=timeline`);
   await expect(viewLink(page, "timeline")).toHaveAttribute("aria-current", "page");
   const flatEvery = await flatFilms(page);
@@ -1849,28 +1849,32 @@ test("with Show all films off, Focus has a poster for the films the flat timelin
   const flatDialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(flatDialog.getByRole("checkbox", { name: "Show all films", exact: true })).toBeChecked();
   await flatDialog.getByRole("checkbox", { name: "Show all films", exact: true }).uncheck();
-  await expect.poll(async () => (await flatFilms(page)).nodes.length).toBeGreaterThan(0);
+  await expect(flatDialog.getByRole("checkbox", { name: "Show all films", exact: true })).not.toBeChecked();
   const flatOff = await flatFilms(page);
-  expect(flatOff.all).toEqual(flatEvery.all);
+  expect(flatOff).toEqual(flatEvery);
   await flatDialog.getByRole("checkbox", { name: /Show shorts, music videos, cameos and uncredited/ }).check();
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await flatFilms(page)).all.length).toBe(flatOff.all.length + MINOR_FILM_COUNT);
   const flatOn = await flatFilms(page);
-  // The fixture is built to have some of each: films that fit the two rows and films that do not.
-  expect(flatOff.nodes.length).toBeGreaterThan(0);
-  expect(flatOff.nodes.length).toBeLessThan(flatOff.all.length);
-  expect(flatOn.nodes.length).toBeGreaterThan(flatOff.nodes.length);
+  expect(flatOn.nodes).toEqual([]);
 
-  // Focus, with both settings carried over (the minor credits on, Show all films off): a poster for every film that has a card there.
+  // Focus, with both settings carried over (the minor credits on, Show all films off): a poster for some of the films, not all, the films made together among them.
   await viewLink(page, "depth").click();
   await expect(scene(page)).toBeVisible();
-  const withCard = (flat: { all: number[]; nodes: number[] }) => flat.all.filter((id) => !flat.nodes.includes(id));
-  await expect.poll(() => posterIds(page)).toEqual(withCard(flatOn));
+  const togetherIds = async () =>
+    (await scene(page).locator("ol").first().locator("[data-poster]").evaluateAll((all) => all.map((poster) => Number((poster as HTMLElement).dataset.poster)))).sort((a, b) => a - b);
+  const subsetOf = (some: number[], all: number[]) => some.length > 0 && some.length < all.length && some.every((id) => all.includes(id));
+  await expect.poll(async () => subsetOf(await posterIds(page), flatOn.all)).toBe(true);
+  const cappedOn = await posterIds(page);
+  const together = await togetherIds();
+  expect(together.length).toBeGreaterThan(0);
+  expect(together.every((id) => cappedOn.includes(id))).toBe(true);
 
-  // Minor credits off: the same, against the flat page's own set with them off.
+  // Minor credits off: fewer still, and none that the flat page does not have with them off.
   await settingsGear(page).click();
   await minorToggle(page).uncheck();
-  await expect.poll(() => posterIds(page)).toEqual(withCard(flatOff));
+  await expect.poll(async () => subsetOf(await posterIds(page), flatOff.all)).toBe(true);
+  const cappedOff = await posterIds(page);
 
   // Show all films on: every film of the page. On with the minor credits on, too.
   await settingsSheetShowAll(page).check();
@@ -1878,9 +1882,11 @@ test("with Show all films off, Focus has a poster for the films the flat timelin
   await minorToggle(page).check();
   await expect.poll(() => posterIds(page)).toEqual(flatOn.all);
 
-  // And off again, back to the films that have a card.
+  // And off again, back to the capped set.
   await settingsSheetShowAll(page).uncheck();
-  await expect.poll(() => posterIds(page)).toEqual(withCard(flatOn));
+  await expect.poll(() => posterIds(page)).toEqual(cappedOn);
+  await minorToggle(page).uncheck();
+  await expect.poll(() => posterIds(page)).toEqual(cappedOff);
 });
 
 const settingsSheetShowAll = (page: Page) => settingsSheet(page).getByRole("checkbox", { name: "Show all films", exact: true });

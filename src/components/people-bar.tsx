@@ -320,6 +320,7 @@ function PeopleBarBox({
                 includeMinor={includeMinor}
                 onIncludeMinorChange={onIncludeMinorChange}
                 message={settingsMessage}
+                filmsOnly={people.length > 1}
                 before={
                   <div className="sm:hidden">
                     <h2 className={sectionTitle}>Views</h2>
