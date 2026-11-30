@@ -27,6 +27,7 @@ import { voiceClippings } from "@/lib/clippings-view";
 import { toggleHidden } from "@/lib/combined-track";
 import type { PairCritics } from "@/lib/critics";
 import { pageViewHref } from "@/lib/depth-url";
+import { faceOff, faceOffOrder } from "@/lib/face-off";
 import { effectiveTrackMode } from "@/lib/film-prefs";
 import { personRows, sharedRows } from "@/lib/film-rows";
 import { carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
@@ -106,7 +107,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     () => (clippings ? voiceClippings(clippings, timelines.map(({ person }, index) => ({ id: person.id, profilePath: person.profilePath, posters: posters[index] }))) : null),
     [clippings, timelines, posters],
   );
-  // Lanes are parked (see `LANES_ENABLED`): whatever track mode is held, the flat timeline is the one combined track.
+  // The flat timeline of several people is one lane each, unless the lanes are parked (see `LANES_ENABLED`) or the combined track is held.
   const shownTrackMode = effectiveTrackMode(trackMode);
   const combined = multi && shownTrackMode === "combined";
 
@@ -152,7 +153,10 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   );
 
   // Combined: the people whose eye is on.
-  const visibleLanes = useMemo(() => lanes.filter((lane) => !hiddenIds.has(lane.person.id)), [lanes, hiddenIds]);
+  const shownLanes = useMemo(() => lanes.filter((lane) => !hiddenIds.has(lane.person.id)), [lanes, hiddenIds]);
+  // Three people in lanes, one of whom worked with each of the other two: a face-off, that person's lane between the others' (see `lib/face-off`).
+  const face = useMemo(() => (combined ? null : faceOff(shownLanes, today)), [combined, shownLanes, today]);
+  const visibleLanes = useMemo(() => faceOffOrder(shownLanes, face), [shownLanes, face]);
   // The people pill's rows. A person's palette slot is their lane's position (the URL order, see `personSlots`).
   const pillPeople: PillPerson[] = useMemo(
     () =>
@@ -317,6 +321,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       active={view === "timeline"}
       lanes={visibleLanes}
       combined={combined}
+      hubId={face?.hubId ?? null}
       showAll={showAll}
       people={people}
       includeMinor={includeMinor}

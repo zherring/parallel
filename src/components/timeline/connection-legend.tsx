@@ -14,6 +14,8 @@ interface ConnectionLegendProps {
   pinnedKey: string | null;
   onPreview: (key: string | null) => void;
   onTogglePin: (key: string) => void;
+  /** The colour of a kind of connection, by its key, where it is not its slot's (a face-off colours a collaboration as its side's person). */
+  colors?: ReadonlyMap<string, string>;
 }
 
 const NUMBER_WORDS = ["", "one", "two", "three", "four", "five"];
@@ -30,7 +32,7 @@ function wordsOf(entry: LegendEntry, laneCount: number): string {
  * the colour is never the only way to tell. Hovering or focusing a chip lights that kind of
  * connection and dims the others; pressing it keeps the highlight (for touch and keyboard).
  */
-export function ConnectionLegend({ entries, names, laneCount, activeKey, pinnedKey, onPreview, onTogglePin }: ConnectionLegendProps) {
+export function ConnectionLegend({ entries, names, laneCount, activeKey, pinnedKey, onPreview, onTogglePin, colors }: ConnectionLegendProps) {
   // On a pair's page (its palette) the films everyone shares are white, with no glow, where the app's are green.
   const palette = usePersonPalette() !== null;
   if (entries.length === 0) return null;
@@ -63,7 +65,7 @@ export function ConnectionLegend({ entries, names, laneCount, activeKey, pinnedK
                   aria-hidden
                   className="size-2.5 shrink-0 rounded-full"
                   style={{
-                    backgroundColor: entry.slot === null ? (palette ? "#fff" : "var(--lit)") : slotColor(entry.slot),
+                    backgroundColor: entry.slot === null ? (palette ? "#fff" : "var(--lit)") : (colors?.get(entry.key) ?? slotColor(entry.slot)),
                     boxShadow: entry.slot === null && !palette ? "0 0 6px var(--lit-glow)" : undefined,
                   }}
                 />

@@ -18,8 +18,10 @@ import {
 import { usePersonPalette } from "@/components/person-palette";
 import { combineLanes, combinedMinimapFilms, describeCombined } from "@/lib/combined-track";
 import { connectionKey, connectionLegend, slotColor } from "@/lib/connections";
+import { filmsTogether, togetherSummary } from "@/lib/face-off";
 import { filmCardContent } from "@/lib/film-credits";
-import { joinNames } from "@/lib/format";
+import { filmCountLabel, joinNames } from "@/lib/format";
+import { tmdbImage } from "@/lib/images";
 import { outsidePeriodIds, type Period, type YearSpan } from "@/lib/period";
 import { laneSummary, peopleHref, removePersonHref, type PersonRef } from "@/lib/lanes";
 import { laneScrollTop, mostVisibleLane } from "@/lib/lane-dock";
@@ -31,7 +33,14 @@ import { nodeOnlyIds, rovingIndex, tabStopId } from "@/lib/roving";
 import { shortName } from "@/lib/short-name";
 import {
   AXIS_HEIGHT,
+  CARD_WIDTH,
+  DECK_CARD_TOP,
   DEFAULT_ZOOM,
+  POSTER_HEIGHT,
+  deckFilms,
+  deckLevels,
+  quietFilmIds,
+  stackDeckLanes,
   LANE_PAD_TOP,
   DOT_HIT_SIZE,
   MAX_ZOOM,
@@ -116,6 +125,12 @@ interface TimelineProps {
   lanes: LaneData[];
   /** Draw the lanes as one track instead of one lane each. */
   combined?: boolean;
+  /**
+   * A face-off (see `lib/face-off`): the id of the person who worked with each of the other two, whose lane the caller has put between theirs (`faceOffOrder`).
+   * The films the hub made with a side are then in that side's colour, on the lines, the nodes, the posters' rings and the legend, each side's header says what
+   * it made with the hub, and the hub's line carries the years of each collaboration. Null (the default) for any other page.
+   */
+  hubId?: number | null;
   /** Shared with both layouts and the table's settings gear: give every film a poster. */
   showAll: boolean;
   /**
@@ -222,11 +237,44 @@ function focusIsVisible(element: HTMLElement): boolean {
 /** Row 1 starts clear of the page bar, with a little room: the bar's bottom edge and 10px, less the lane's own 18px. The lane header's content sticks there too. */
 const TRACK_TOP = `calc(0.75rem + var(--bar-h) + 0.625rem - ${LANE_PAD_TOP}px)`;
 
+/**
+ * The poster of the film a deck lane's visitor is pointing at (or has focused, or opened), drawn in full over the deck. It is not the card itself, and takes no
+ * pointer: the card stays where it is in the pile, so moving the pointer across a pile reaches each card's visible edge in turn, each one rising as it is passed.
+ */
+function DeckLift({ film, x, ring }: { film: Film; x: number; ring: string }) {
+  const src = tmdbImage(film.posterPath, "w185");
+  return (
+    <div
+      aria-hidden
+      data-deck-lift={film.id}
+      className="pointer-events-none absolute z-[18] overflow-hidden rounded-[4px] bg-surface motion-safe:transition-transform"
+      style={{
+        left: x - CARD_WIDTH / 2,
+        top: DECK_CARD_TOP,
+        width: CARD_WIDTH,
+        height: POSTER_HEIGHT,
+        transform: "translateY(-6px) scale(1.06)",
+        transformOrigin: "bottom center",
+        boxShadow: `0 0 0 2px ${ring}, 0 8px 20px rgb(0 0 0 / 0.6)`,
+      }}
+    >
+      {src ? (
+        <img src={src} alt="" width={CARD_WIDTH} height={POSTER_HEIGHT} draggable={false} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center p-1.5 text-center text-[10px] font-medium leading-tight text-muted">
+          <span className="line-clamp-5 break-words">{film.title}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function Timeline({
   active,
   ref,
   lanes,
   combined = false,
+  hubId = null,
   showAll,
   people,
   includeMinor,
@@ -305,6 +353,8 @@ export function Timeline({
     [entries, isCombined, lanes],
   );
 
+  // Several people, each in a lane of their own: deck lanes, one poster high (see `deckFilms`). One person's page keeps its rows of captioned cards.
+  const deck = !isCombined && !embed && people.length > 1;
   const multi = lanes.length > 1;
   /** The page is about one person (even with only one lane shown): their lane header is pinned under the page bar and leaves the biography to the masthead, see `LaneHeader`. */
   const soloPage = people.length === 1;
@@ -329,13 +379,16 @@ export function Timeline({
       ? new Set(entries.filter((entry) => entry.shared).map((entry) => entry.film.id))
       : sharedAcrossLanes(trackLanes, today);
     // The row cap's packing (the Depth view's poster cap is the same function, at this default zoom), and the options to repack without it.
-    const { quietIds, optionsFor, capped } = packTrackLanes(trackLanes, lanes, priorityIds, base, today, embed ? { rows: embedRows, strict: true } : undefined);
+    // A deck lane has one row and a poster for every film in it, so there is nothing to pack or to cap: "Show all films" changes nothing there.
+    const { quietIds, optionsFor, capped } = deck
+      ? { quietIds: quietFilmIds(lanes, today), optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, base)) }
+      : packTrackLanes(trackLanes, lanes, priorityIds, base, today, embed ? { rows: embedRows, strict: true } : undefined);
     const overflow = capped.map(overflowCount);
     const items = trackLanes.map((lane, index) =>
-      showAll && overflow[index] > 0 ? packFilms(lane.films, optionsFor(index)) : capped[index],
+      optionsFor && showAll && overflow[index] > 0 ? packFilms(lane.films, optionsFor(index)) : capped[index],
     );
 
-    const stack = stackLanes(items.map(rowCount));
+    const stack = deck ? stackDeckLanes(items.length) : stackLanes(items.map(rowCount));
     const connectorLanes = items.map((laneItems, index) => ({ box: stack[index], items: laneItems }));
     const connectors = buildConnectors(connectorLanes, today);
     const membership = filmMembership(connectorLanes, today);
@@ -344,15 +397,33 @@ export function Timeline({
     const keys = new Map<number, string>();
     const accents = new Map<number, string>();
     const notes = new Map<number, string>();
+    // A face-off: the hub's lane, and the colour of each of its two collaborations, which is its side's person's.
+    const hubLane = deck && trackLanes.length === 3 && hubId !== null ? trackLanes.findIndex((lane) => lane.person.id === hubId) : -1;
+    const sideColor = (lane: number) => personColor(slots.get(trackLanes[lane].person.id) ?? 0);
+    const legendColors = new Map<string, string>();
     for (const connector of connectors) {
-      keys.set(connector.filmId, connectionKey(connector.slot));
+      const key = connectionKey(connector.slot);
+      keys.set(connector.filmId, key);
       if (connector.slot === null) {
         notes.set(connector.filmId, "Made together");
       } else {
-        accents.set(connector.filmId, slotColor(connector.slot));
+        const withHub = hubLane >= 0 && connector.lanes.length === 2 && connector.lanes.includes(hubLane);
+        const color = withHub ? sideColor(connector.lanes.find((lane) => lane !== hubLane)!) : slotColor(connector.slot);
+        if (withHub) legendColors.set(key, color);
+        accents.set(connector.filmId, color);
         notes.set(connector.filmId, `Shared by ${joinNames(connector.lanes.map((lane) => names[lane]))}`);
       }
     }
+    // The years of each collaboration, on the hub's line: from its first film to its last, the upper side's over the line and the lower side's under it.
+    const eras =
+      hubLane < 0
+        ? []
+        : [0, 1, 2]
+            .filter((lane) => lane !== hubLane)
+            .flatMap((lane) => {
+              const xs = connectors.filter((c) => c.lanes.includes(lane) && c.lanes.includes(hubLane)).map((c) => c.x);
+              return xs.length === 0 ? [] : [{ lane, from: Math.min(...xs), to: Math.max(...xs), y: nodeY(stack[hubLane]) + (lane < hubLane ? -5 : 5), color: sideColor(lane) }];
+            });
 
     return {
       ...common,
@@ -361,6 +432,11 @@ export function Timeline({
       quietIds,
       // Per lane, the films that are only a node while the rows are capped: the ones "Show all films" gives a poster.
       uncappedIds: capped.map((laneItems) => new Set(laneItems.filter((item) => item.overflow).map((item) => item.film.id))),
+      // Per deck lane, which poster is over which (see `deckLevels`); none for lanes with rows.
+      levels: deck ? items.map(deckLevels) : [],
+      hubLane,
+      eras,
+      legendColors,
       boxes: stack,
       height: totalHeight(stack),
       membership,
@@ -371,7 +447,7 @@ export function Timeline({
       accents,
       notes,
     };
-  }, [embed, embedRows, entries, showAll, isCombined, lanes, pxPerYear, today, trackLanes]);
+  }, [deck, embed, embedRows, entries, hubId, showAll, isCombined, lanes, pxPerYear, slots, today, trackLanes]);
 
   const { scale, width, boxes } = layout;
   /** Where the first collaboration's card is on the track, or null on a page without one: where the timeline opens. */
@@ -406,6 +482,22 @@ export function Timeline({
     () => (isCombined ? [] : trackLanes.map((lane) => laneSummary(lane.films, lane.person, includeMinor))),
     [isCombined, trackLanes, includeMinor],
   );
+
+  // What a deck lane's header says under the person's roles. In a face-off a side says what it made with the hub and the hub what it made with each side, in the
+  // side's colour (the colour of that collaboration's lines); any other lane, how many films it shows and their years.
+  const laneSummaries = useMemo(() => {
+    if (!deck) return [];
+    const { hubLane, names } = layout;
+    const colorOf = (lane: number) => personColor(slots.get(trackLanes[lane].person.id) ?? 0);
+    return trackLanes.map((lane, index) => {
+      if (hubLane < 0) return [{ text: [filmCountLabel(lane.films.length), laneInfo[index]?.span].filter(Boolean).join(" · ") }];
+      const sides = index === hubLane ? trackLanes.map((_, side) => side).filter((side) => side !== hubLane) : [index];
+      return sides.map((side) => {
+        const films = filmsTogether(trackLanes[side], trackLanes[hubLane], today);
+        return { text: togetherSummary(films.length, films.map((film) => film.year), names[index === hubLane ? side : hubLane]), color: colorOf(side) };
+      });
+    });
+  }, [deck, laneInfo, layout, slots, today, trackLanes]);
 
   // ---- scrolling ----------------------------------------------------------
 
@@ -805,6 +897,7 @@ export function Timeline({
         roles={roles}
         left={x - cardWidthOf(quiet) / 2}
         top={top}
+        deck={layout.levels[laneIndex]?.get(film.id)}
         tone={tone}
         quiet={quiet}
         accent={layout.accents.get(film.id) ?? null}
@@ -813,7 +906,8 @@ export function Timeline({
         dots={combinedInfo?.get(film.id)?.dots}
         laneIndex={laneIndex}
         upcoming={!isReleased(film.releaseDate, today)}
-        emphasized={hoveredId === film.id}
+        // A deck card never rises itself: the lift over the deck is the hovered film's (see `DeckLift`).
+        emphasized={!deck && hoveredId === film.id}
         dimmed={tone !== "plain" && activeKey !== null && layout.keys.get(film.id) !== activeKey}
         outside={outsideIds.has(film.id)}
         selected={selectedId === film.id}
@@ -848,6 +942,7 @@ export function Timeline({
               pinnedKey={pinnedKey}
               onPreview={setPreviewKey}
               onTogglePin={(key) => setPinnedKey((prev) => (prev === key ? null : key))}
+              colors={layout.legendColors}
             />
           </div>
         )}
@@ -948,12 +1043,15 @@ export function Timeline({
                     strokeWidth={strokeWidth}
                     opacity={(activeKey !== null && activeKey !== key) || outsideIds.has(c.filmId) ? DIMMED : 1}
                     style={{
-                      stroke: c.kind === "all" ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : slotColor(c.slot ?? 0),
+                      stroke: c.kind === "all" ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : (layout.accents.get(c.filmId) ?? slotColor(c.slot ?? 0)),
                       ...(c.kind === "all" && !palette ? LIT_GLOW : undefined),
                     }}
                   />
                 );
               })}
+              {layout.eras.map((era) => (
+                <line key={era.lane} data-era={trackLanes[era.lane].person.id} x1={era.from} x2={era.to} y1={era.y} y2={era.y} strokeWidth={3} strokeLinecap="round" opacity={0.55} style={{ stroke: era.color }} />
+              ))}
               {layout.items.map((items, laneIndex) => {
                 const y = nodeY(boxes[laneIndex]);
                 return (
@@ -970,6 +1068,7 @@ export function Timeline({
                           tone={tone}
                           colored={colored}
                           palette={palette}
+                          glow={deck}
                           fill={layout.accents.get(film.id) ?? tint?.color ?? "var(--text-muted)"}
                           opacity={dimmed || outsideIds.has(film.id) ? DIMMED : 1}
                         />
@@ -1032,7 +1131,8 @@ export function Timeline({
                         // One person: the header stays under the page bar (the track opens scrolled to its baseline, and the header is as tall as the lane), and has no
                         // biography teaser: their masthead, over the track, says the start of it and opens the panel.
                         pinTop={soloPage ? TRACK_TOP : undefined}
-                        bio={!soloPage}
+                        bio={!soloPage && !deck}
+                        summary={deck ? laneSummaries[laneIndex] : undefined}
                       />
                     )}
                     <div
@@ -1050,9 +1150,24 @@ export function Timeline({
                             {items.map((item) =>
                               item.overflow
                                 ? nodeFor(item, false)
-                                : cardFor(item, laneIndex, cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
+                                : cardFor(item, laneIndex, deck ? DECK_CARD_TOP : cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
                             )}
                           </ol>
+                          {/* The hovered, focused or open film's poster, in full and over the deck, in every lane that has the film. */}
+                          {deck &&
+                            [...new Set([hoveredId, selectedId])].map((id) => {
+                              const item = id === null ? undefined : items.find((candidate) => candidate.film.id === id);
+                              if (!item) return null;
+                              const tone = toneFor(item.film.id);
+                              return (
+                                <DeckLift
+                                  key={item.film.id}
+                                  film={item.film}
+                                  x={item.x}
+                                  ring={tone === "lit" ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : (layout.accents.get(item.film.id) ?? "var(--text-strong)")}
+                                />
+                              );
+                            })}
                           {/* Mouse targets on the nodes of films that have a card: not part of the list or the tab order. */}
                           {items.filter((item) => !item.overflow).map((item) => nodeFor(item, true))}
                         </>

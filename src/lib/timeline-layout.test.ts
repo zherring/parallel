@@ -3,6 +3,11 @@ import { GROUP_SLOT, connectionLegend, pairIndex } from "@/lib/connections";
 import { sharedFilms } from "@/lib/shared";
 import {
   AXIS_HEIGHT,
+  DECK_LANE_HEIGHT,
+  DECK_LEVELS,
+  deckFilms,
+  deckLevels,
+  stackDeckLanes,
   CARD_GAP,
   CARD_FROM_BOTTOM,
   CARD_HEIGHT,
@@ -1479,5 +1484,37 @@ describe("the track of a frame in a post", () => {
     const held = packFilms(films, { ...options, maxRows: 1, capPriority: true });
     expect(rowCount(held)).toBe(1);
     expect(held.some((item) => item.overflow)).toBe(true);
+  });
+});
+
+describe("deck lanes", () => {
+  const base = { pxPerYear: 72, axisStartYear: 1990 };
+  const films = [
+    { id: 1, releaseDate: "1995-01-01", voteCount: 10 },
+    { id: 2, releaseDate: "1995-02-01", voteCount: 9000 },
+    { id: 3, releaseDate: "1995-03-01", voteCount: 500 },
+  ];
+
+  it("gives every film a card in the one row, however close they are", () => {
+    const items = deckFilms(films, base);
+    expect(items.map((item) => item.film.id)).toEqual([1, 2, 3]);
+    expect(items.every((item) => item.row === 0 && !item.overflow)).toBe(true);
+    expect(rowCount(items)).toBe(1);
+  });
+
+  it("puts the best-known film of a pile on top", () => {
+    const levels = deckLevels(deckFilms(films, base));
+    expect(levels.get(2)!).toBeGreaterThan(levels.get(3)!);
+    expect(levels.get(3)!).toBeGreaterThan(levels.get(1)!);
+    expect(Math.max(...levels.values())).toBeLessThanOrEqual(DECK_LEVELS);
+    expect(Math.min(...levels.values())).toBeGreaterThanOrEqual(1);
+  });
+
+  it("stacks lanes of one fixed height, whatever number of films they hold", () => {
+    expect(stackDeckLanes(3)).toEqual([
+      { top: 0, height: DECK_LANE_HEIGHT },
+      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT },
+      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT },
+    ]);
   });
 });

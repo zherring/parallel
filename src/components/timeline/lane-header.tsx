@@ -35,6 +35,11 @@ interface LaneHeaderProps {
    * the same panel; on the headers of a page of several people, which have no masthead of their own.
    */
   bio?: boolean;
+  /**
+   * A deck lane's header (see `deckFilms`): the lane is one poster high, so the header is the person, their roles on one line and `summary`, with no
+   * facts line and less room above. Each `summary` line may carry the colour of what it is about (a face-off's collaboration, in its side's colour).
+   */
+  summary?: readonly { text: string; color?: string }[];
 }
 
 function Avatar({ person }: { person: PersonSummary }) {
@@ -70,7 +75,9 @@ export function LaneHeader({
   onOpenPerson,
   pinTop,
   bio = true,
+  summary,
 }: LaneHeaderProps) {
+  const compact = summary !== undefined;
   const details = [roles, facts].filter(Boolean).join(". ");
 
   return (
@@ -80,7 +87,7 @@ export function LaneHeader({
       className={`sticky left-0 z-20 w-[var(--lane-head)] shrink-0 border-r border-border bg-canvas pb-3 ${divider ? "border-b" : ""}`}
     >
       {/* Everything the header says is one block that stays under the page bar while the track scrolls down (see `pinTop`); the header itself is the lane's height, and draws its borders. */}
-      <div data-lane-head-pin className={`sticky flex flex-col px-1.5 pt-7 sm:px-3 sm:pt-4 ${pinTop === undefined ? "h-full" : ""}`} style={{ top: pinTop }}>
+      <div data-lane-head-pin className={`sticky flex flex-col px-1.5 sm:px-3 ${compact ? "pt-5 sm:pt-3" : "pt-7 sm:pt-4"} ${pinTop === undefined ? "h-full" : ""}`} style={{ top: pinTop }}>
         <Link
           href={removeHref}
           prefetch={false}
@@ -108,11 +115,21 @@ export function LaneHeader({
                 person.name
               )}
             </h2>
-            {roles && <p className="mt-0.5 hidden text-xs leading-snug text-body sm:line-clamp-2">{roles}</p>}
+            {roles && <p className={`mt-0.5 hidden text-xs leading-snug text-body ${compact ? "sm:line-clamp-1" : "sm:line-clamp-2"}`}>{roles}</p>}
           </div>
         </div>
 
-        {facts && <p className="mt-2 hidden shrink-0 text-xs leading-snug text-muted sm:block">{facts}</p>}
+        {facts && !compact && <p className="mt-2 hidden shrink-0 text-xs leading-snug text-muted sm:block">{facts}</p>}
+        {compact && summary.length > 0 && (
+          <ul data-lane-summary className="m-0 mt-2 hidden shrink-0 list-none space-y-0.5 p-0 text-xs leading-snug text-muted sm:block">
+            {summary.map((line) => (
+              <li key={line.text} className="flex items-baseline gap-1.5">
+                {line.color && <span aria-hidden className="size-2 shrink-0 translate-y-[-1px] rounded-full" style={{ backgroundColor: line.color }} />}
+                <span className="truncate">{line.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {span && <p className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted sm:hidden">{span}</p>}
 
         {bio && <PersonBio person={person} onOpen={onOpenPerson} />}

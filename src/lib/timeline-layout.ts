@@ -504,6 +504,48 @@ export function totalHeight(boxes: LaneBox[]): number {
   return last ? last.top + last.height : 0;
 }
 
+// ---- Deck lanes ------------------------------------------------------------
+//
+// A deck lane is a swim lane of one fixed height: every film has a poster, at the x of its release, in the lane's one
+// row, and posters that are closer than a card's width overlap like a hand of cards, the best-known on top. Nothing is
+// packed into further rows and nothing is left as a bare node, so a lane is never taller than a poster, and a page of
+// several people is a few lanes high, not an endless stack. A deck card has no caption (captions would overlap too): the
+// film is named by its hover card, and its node on the lane's line is the precise way to reach a film buried in the deck.
+
+/** Height of a deck lane: one row of posters over the line, with no caption. */
+export const DECK_LANE_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
+/** y of the top edge of a deck card's box (as tall as a full poster; a quiet poster stands on its bottom), from the top of its lane. */
+export const DECK_CARD_TOP = LANE_PAD_TOP;
+/** Stacking levels the posters of unconnected films share, under the connector lines (see `deckLevels`). */
+export const DECK_LEVELS = 14;
+
+/** Every film of a lane as a card in the lane's one row, in x order (then id): none overflows. */
+export function deckFilms<F extends PackableFilm>(films: readonly F[], options: Pick<PackOptions, "pxPerYear" | "axisStartYear" | "pad">): PackedFilm<F>[] {
+  const scale = { pxPerYear: options.pxPerYear, axisStartYear: options.axisStartYear, pad: options.pad ?? TRACK_PAD };
+  return films
+    .map((film) => ({ film, x: xForDate(scale, film.releaseDate), row: 0, overflow: false }))
+    .sort((a, b) => a.x - b.x || a.film.id - b.film.id);
+}
+
+/**
+ * Which poster is over which in a deck lane, by film id: a level from 1 (the bottom of the deck) to `DECK_LEVELS` (the
+ * top), by vote count, so the best-known film of a pile is the one in full view. The levels are few because the posters
+ * of unconnected films sit under the connector lines; films with equal levels fall back to their order on the track.
+ */
+export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number, number> {
+  const ranked = [...items].sort((a, b) => (a.film.voteCount ?? 0) - (b.film.voteCount ?? 0) || b.film.id - a.film.id);
+  const levels = new Map<number, number>();
+  ranked.forEach((item, index) => {
+    levels.set(item.film.id, 1 + Math.floor((index * DECK_LEVELS) / Math.max(1, ranked.length)));
+  });
+  return levels;
+}
+
+/** `count` deck lanes stacked top to bottom, from y = 0. */
+export function stackDeckLanes(count: number): LaneBox[] {
+  return Array.from({ length: count }, (_, index) => ({ top: index * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT }));
+}
+
 // ---- Connectors ------------------------------------------------------------
 
 export interface ConnectorLane {

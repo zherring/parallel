@@ -65,6 +65,12 @@ interface FilmCardProps {
    */
   outside?: boolean;
   selected: boolean;
+  /**
+   * The card is one of a deck lane (see `deckFilms`): its stacking level in the lane, 1 at the bottom of the deck. A deck card is a poster with no
+   * caption (its box is the poster's height), overlaps its neighbours, and never grows or rises itself when it is hovered: the timeline draws the
+   * hovered film's poster over the deck (`DeckLift`), so that the pointer keeps reaching the cards under it. Undefined for a card with rows to itself.
+   */
+  deck?: number;
   /** id of the hover card while it is open for this card. */
   describedBy: string | undefined;
   onSelect: (id: number, trigger: HTMLElement) => void;
@@ -98,14 +104,16 @@ function FilmCardImpl(props: FilmCardProps) {
     dimmed,
     outside = false,
     selected,
+    deck,
     describedBy,
     onSelect,
   } = props;
+  const inDeck = deck !== undefined;
   const src = tmdbImage(posterPath, "w185");
   const width = cardWidthOf(quiet);
   const posterHeight = quiet ? QUIET_POSTER_HEIGHT : POSTER_HEIGHT;
   // A quiet card is hovered, focused or open: back to full size and brightness, above its neighbours.
-  const restored = quiet && (emphasized || selected);
+  const restored = !inDeck && quiet && (emphasized || selected);
   const faded = quiet && !restored;
   const textSize = quiet ? "text-[10px] leading-[12px]" : "text-[11px] leading-[13px]";
   // On a pair's page (its palette), a film of one person has no ring or glow (its dots carry the colour), and a film made
@@ -132,7 +140,8 @@ function FilmCardImpl(props: FilmCardProps) {
         "transition-[opacity,filter] duration-150 motion-reduce:transition-none",
         outside && !emphasized && !selected && "opacity-25 grayscale",
       )}
-      style={{ left, top, width }}
+      // A deck's unconnected posters are stacked by level, all of them under the connector lines (z-15); the connected ones keep z-16.
+      style={{ left, top, width, zIndex: inDeck && tone === "plain" ? deck : undefined }}
     >
       <button
         type="button"
@@ -151,7 +160,7 @@ function FilmCardImpl(props: FilmCardProps) {
         // caption ends the same distance from the line, and a restored quiet card grows upward, away from the line.
         // The hover card opens below this box.
         className="group flex w-full scroll-mb-20 cursor-pointer flex-col text-left focus-visible:outline-none! justify-end"
-        style={{ height: CARD_HEIGHT }}
+        style={{ height: inDeck ? POSTER_HEIGHT : CARD_HEIGHT }}
       >
         <span
           // Opaque on purpose: the grid lines of the track must not show through the caption.
@@ -212,25 +221,29 @@ function FilmCardImpl(props: FilmCardProps) {
               </span>
             )}
           </span>
-          {/* Above the connector lines (z-15), with a dark outline, so a line that crosses the caption never hides a letter.
-              Wraps at spaces only (wrap-normal, no hyphenation): a single word wider than the card ends in an ellipsis,
-              it is never broken in two. */}
-          <span
-            className={cn(
-              "relative z-[16] mt-1 line-clamp-2 wrap-normal text-ellipsis transition-colors duration-150 motion-reduce:transition-none",
-              textSize,
-              faded ? "text-muted" : "text-strong",
-              CAPTION_OUTLINE,
-            )}
-          >
-            {title}
-          </span>
-          <span className={cn("relative z-[16] flex items-center gap-1 tabular-nums text-muted", textSize, CAPTION_OUTLINE)}>
-            {dots?.map((color, index) => (
-              <span key={index} aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-            ))}
-            {year}
-          </span>
+          {!inDeck && (
+            <>
+              {/* Above the connector lines (z-15), with a dark outline, so a line that crosses the caption never hides a letter.
+                  Wraps at spaces only (wrap-normal, no hyphenation): a single word wider than the card ends in an ellipsis,
+                  it is never broken in two. */}
+              <span
+                className={cn(
+                  "relative z-[16] mt-1 line-clamp-2 wrap-normal text-ellipsis transition-colors duration-150 motion-reduce:transition-none",
+                  textSize,
+                  faded ? "text-muted" : "text-strong",
+                  CAPTION_OUTLINE,
+                )}
+              >
+                {title}
+              </span>
+              <span className={cn("relative z-[16] flex items-center gap-1 tabular-nums text-muted", textSize, CAPTION_OUTLINE)}>
+                {dots?.map((color, index) => (
+                  <span key={index} aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                ))}
+                {year}
+              </span>
+            </>
+          )}
         </span>
       </button>
     </li>
