@@ -220,7 +220,9 @@ test.describe("at 1440px wide", () => {
           const scroller = [...document.querySelectorAll<HTMLElement>('[aria-label^="Film timeline. Scroll sideways"]')].find((e) => e.getClientRects().length > 0)!;
           const card = scroller.querySelector<HTMLElement>(`li > button[data-film="${filmId}"]`)!;
           const [a, b] = [scroller.getBoundingClientRect(), card.getBoundingClientRect()];
-          return { scrollerBox: { left: a.left }, cardBox: { left: b.left, width: b.width } };
+          // The visible track starts right of the lane headers, which are as wide as the axis's corner.
+          const laneHead = scroller.querySelector<HTMLElement>("[data-axis] > div")!.offsetWidth;
+          return { scrollerBox: { left: a.left + laneHead }, cardBox: { left: b.left, width: b.width } };
         }, FIRST_COLLABORATION_ID);
         expect(cardBox.width, "it is the card, not the film's node").toBe(CARD_WIDTH);
         expect(Math.abs(cardBox.left - scrollerBox.left - OPENING_BUFFER), `${view}: the card starts a buffer in from the left edge`).toBeLessThanOrEqual(3);
@@ -396,7 +398,9 @@ test.describe("at 1440px wide", () => {
     await expect
       .poll(async () => {
         const rect = await box(card);
-        return Math.abs(rect.x + rect.width / 2 - 450);
+        // The middle of the visible track: the screen (900px) less the lane headers on its left.
+        const laneHead = await page.locator('[aria-label^="Film timeline. Scroll sideways"] [data-axis] > div').first().evaluate((corner) => (corner as HTMLElement).offsetWidth);
+        return Math.abs(rect.x + rect.width / 2 - (laneHead + (900 - laneHead) / 2));
       })
       .toBeLessThan(60);
   });

@@ -1740,13 +1740,14 @@ test("the switcher round-trips Films, Timeline, Films, and the period goes along
 
 // Lanes are parked (`LANES_ENABLED` in `src/lib/film-prefs.ts` is false): the flat timeline is always the one combined track, and no control
 // offers anything else. The lanes themselves are still in the code, for when the flag is turned on.
-test("there is no Lanes option, in the Focus bar or on the flat timeline, and the one combined track is what the flat timeline opens in", async ({ page }) => {
+test("there is no Lanes option, in the Focus bar or on the flat timeline, and a lane for each person is what the flat timeline opens in", async ({ page }) => {
   await openDepth(page);
   await expect(page.getByRole("button", { name: "Separate lanes", exact: true })).toHaveCount(0);
   await viewLink(page, "timeline").click();
   await expect(viewLink(page, "timeline")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Film timeline. Scroll sideways to see more years.", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Films of everyone shown", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Films of everyone shown", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Film timeline. Scroll sideways to see more years.", exact: true }).locator("section")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Separate lanes", exact: true })).toHaveCount(0);
   await expect(switcher(page).getByRole("link")).toHaveCount(3);
 });

@@ -67,7 +67,8 @@ const cases: PanelCase[] = [
   {
     name: "film",
     dialogName: FILM_TITLE,
-    trigger: (page) => page.getByRole("button", { name: /^Panel Film, 2010\./ }),
+    // The film has a card in each person's lane: the first is as good as the other.
+    trigger: (page) => page.getByRole("button", { name: /^Panel Film, 2010\./ }).first(),
     longContent: false,
   },
   {
