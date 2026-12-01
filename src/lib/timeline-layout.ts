@@ -516,8 +516,8 @@ export function totalHeight(boxes: LaneBox[]): number {
 
 /** The natural height of a poster row, independent of its taller person label. */
 const DECK_POSTER_ROW_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
-/** Enough room for a full quiet-poster-sized portrait, name and two compact collaboration bullets. */
-export const DECK_LANE_HEIGHT = Math.max(DECK_POSTER_ROW_HEIGHT, 176);
+/** Base minimum; measured label content can grow this for extra bullets or wrapped names. */
+export const DECK_LANE_HEIGHT = 176;
 /** Center the poster row and its baseline within the lane's share of the screen; never scale the poster itself. */
 export function deckCardTop(height: number): number {
   return LANE_PAD_TOP + (height - DECK_POSTER_ROW_HEIGHT) / 2;
@@ -547,9 +547,9 @@ export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number
   return levels;
 }
 
-/** `count` deck lanes share the available height, never smaller than one poster row; short screens scroll instead. */
-export function stackDeckLanes(count: number, availableHeight = 0): LaneBox[] {
-  const height = Math.max(DECK_LANE_HEIGHT, availableHeight / Math.max(1, count));
+/** Lanes share the viewport, never smaller than the base minimum or their measured labels; short screens scroll instead. */
+export function stackDeckLanes(count: number, availableHeight = 0, labelHeight = 0): LaneBox[] {
+  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, availableHeight / Math.max(1, count));
   const lineY = deckCardTop(height) + POSTER_HEIGHT + LINE_TO_CARD;
   return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }

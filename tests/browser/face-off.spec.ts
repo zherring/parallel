@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { FACE_OFF, NO_INTERSECTION, PITT_AND_FINCHER, expect, test } from "./face-off";
+import { FACE_OFF, FOUR_PEOPLE, NO_INTERSECTION, PITT_AND_FINCHER, expect, test } from "./face-off";
 import { PIXEL, bar, heroBody, timeline, viewLink } from "./fixtures";
 import { DECK_LANE_HEIGHT, QUIET_CARD_WIDTH, QUIET_POSTER_HEIGHT } from "../../src/lib/timeline-layout";
 
@@ -272,17 +272,6 @@ test.describe("face-off", () => {
       await shot(page, `face-off-table-${width}`);
     });
   }
-  test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {
-    await page.goto(`${FACE_OFF}?view=timeline`);
-    const tarantino = timeline(page).locator("section").filter({ has: page.locator('[data-lane-portrait="138"]') });
-    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "1 film with Fincher" }).locator("[aria-hidden]")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "4 films with Pitt" }).locator("[aria-hidden]")).toHaveCount(0);
-    await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
-    for (const dot of await timeline(page).locator("[data-lane-summary] [aria-hidden]").all()) {
-      await expect(dot).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    }
-  });
-
 
   test("lane names open details and restore focus, just like their portraits", async ({ page }) => {
     await page.goto(`${FACE_OFF}?view=timeline`);
@@ -295,7 +284,39 @@ test.describe("face-off", () => {
     await expect(page).toHaveURL(`${FACE_OFF}?view=timeline`);
   });
 
+  test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const tarantino = timeline(page).locator("section").filter({ has: page.locator('[data-lane-portrait="138"]') });
+    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "1 film with Fincher" }).locator("[aria-hidden]")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "4 films with Pitt" }).locator("[aria-hidden]")).toHaveCount(0);
+    await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
+    for (const dot of await timeline(page).locator("[data-lane-summary] [aria-hidden]").all()) {
+      await expect(dot).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    }
+  });
 
+  for (const viewport of [{ width: 1440, height: 700 }, { width: 640, height: 600 }, { width: 390, height: 700 }]) {
+    test(`four-person labels fit their lanes without shrinking portraits at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${FOUR_PEOPLE}?view=timeline`);
+      const sections = timeline(page).locator("section");
+      await expect(sections).toHaveCount(4);
+      for (const section of await sections.all()) {
+        await section.locator("[data-lane-portrait]").scrollIntoViewIfNeeded();
+        const portrait = (await section.locator("[data-lane-portrait]").boundingBox())!;
+        expect(portrait.width).toBe(50);
+        expect(portrait.height).toBe(75);
+        await expect(section.locator("[data-lane-summary] li")).toHaveCount(3);
+        await expect.poll(async () => {
+          const label = (await section.locator("[data-lane-label]").boundingBox())!;
+          const lane = (await section.boundingBox())!;
+          return lane.y + lane.height - label.y - label.height;
+        }).toBeGreaterThanOrEqual(12);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await shot(page, `four-person-${viewport.width}x${viewport.height}`);
+    });
+  }
 });
 
 test.describe("face-off without an all-person film", () => {

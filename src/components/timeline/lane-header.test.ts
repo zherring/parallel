@@ -27,15 +27,8 @@ const props = {
 const html = (extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(LaneHeader, { ...props, ...extra }));
 
 describe("LaneHeader", () => {
-  it("has the biography teaser and its More button by default: a page of several people has no masthead to say it", () => {
+  it("keeps the name, roles, years and remove link, without an unused biography teaser", () => {
     const out = html();
-    expect(out).toContain("data-person-bio");
-    expect(out).toContain("Gene Wilder was an American actor.");
-    expect(out).toContain("More<span");
-  });
-
-  it("leaves the biography to the masthead on a page of one person: the name, the roles, the years and the remove link stay", () => {
-    const out = html({ bio: false });
     expect(out).not.toContain("data-person-bio");
     expect(out).not.toContain("Gene Wilder was an American actor.");
     expect(out).not.toContain("More<span");
@@ -64,7 +57,7 @@ describe("LaneHeader", () => {
   });
 
   it("gives deck lanes a simple name and summary hierarchy without repeated controls, role teasers or clipped text", () => {
-    const out = html({ bio: false, summary: [{ text: "13 films · 1966–2005" }] });
+    const out = html({ summary: [{ text: "13 films · 1966–2005" }] });
     expect(out).toContain('id="person-3460"');
     expect(out).toContain("13 films · 1966–2005");
     expect(out).toContain("data-lane-summary");
@@ -78,7 +71,6 @@ describe("LaneHeader", () => {
   it("stacks a treated portrait above the full name, outlined in the person's original slot color", () => {
     const out = html({
       person: { ...person, profilePath: "/gene.png" },
-      bio: false,
       summary: [{ text: "13 films · 1966–2005" }],
       slot: 2,
       posters: ["/film.png"],
@@ -92,6 +84,7 @@ describe("LaneHeader", () => {
     expect(out).toContain("h-[75px] w-[50px]");
     expect(out).not.toContain("cqh");
   });
+
   it("uses a details button for the lane name, not a solo-page link", () => {
     const out = html({ summary: [] });
     expect(out).toMatch(/<h2[^>]*><button[^>]*>Gene Wilder<\/button><\/h2>/);

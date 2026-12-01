@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_SLOT, connectionLegend, pairIndex } from "@/lib/connections";
+import { GROUP_SLOT, pairIndex } from "@/lib/connections";
 import { sharedFilms } from "@/lib/shared";
 import {
   AXIS_HEIGHT,
@@ -1431,14 +1431,13 @@ describe("films that are not out yet", () => {
     expect(onTheDay.quietIds).toEqual(new Set([1, 3]));
   });
 
-  it("does not count an upcoming film in the legend of a 3-person page", () => {
+  it("does not connect an upcoming film on a 3-person page", () => {
     const layout = layOut([
       [released(1, "2001-05-01"), released(9, UPCOMING)],
       [released(1, "2001-05-01"), released(9, UPCOMING)],
       [released(1, "2001-05-01"), released(9, UPCOMING), released(7, "2010-01-01")],
     ]);
     expect(layout.connectors.map((c) => [c.filmId, c.kind])).toEqual([[1, "all"]]);
-    expect(connectionLegend(layout.connectors, 3)).toEqual([{ key: "all", slot: null, lanes: null, count: 1 }]);
     expect(layout.membership.has(9)).toBe(false);
   });
 
@@ -1531,5 +1530,11 @@ describe("deck lanes", () => {
     expect(deckCardTop(200)).toBe(46);
     expect(nodeY(boxes[1]) - boxes[1].top - deckCardTop(200)).toBe(POSTER_HEIGHT + LINE_TO_CARD);
     expect(stackDeckLanes(0, 600)).toEqual([]);
+  });
+
+  it("grows all lanes to fit the tallest measured label, without scaling posters", () => {
+    const boxes = stackDeckLanes(4, 600, 263);
+    expect(boxes.map((box) => box.height)).toEqual([263, 263, 263, 263]);
+    expect(boxes[3].top).toBe(789);
   });
 });

@@ -284,6 +284,7 @@ export function Timeline({
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [edges, setEdges] = useState({ left: false, right: true });
   const [deckRoom, setDeckRoom] = useState(0);
+  const [deckLabelHeight, setDeckLabelHeight] = useState(0);
   // The one card-less node per lane (by lane index) that is a tab stop: the one last focused.
   const [tabStops, setTabStops] = useState<Readonly<Record<number, number>>>({});
 
@@ -351,6 +352,23 @@ export function Timeline({
     observer.observe(scroller);
     return () => observer.disconnect();
   }, [active, deck]);
+  // Measure the actual labels, including wrapped names and every bullet. Only observe their intrinsic content,
+  // not the growing lane boxes: short viewports scroll without shrinking portraits or overlapping the next label.
+  useLayoutEffect(() => {
+    if (!active || !deck) return;
+    const labels = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-lane-label]") ?? []);
+    const measure = () => {
+      const height = Math.max(0, ...labels.map((label) => {
+        const padding = Number.parseFloat(getComputedStyle(label.parentElement!).paddingTop) || 0;
+        return Math.ceil(label.getBoundingClientRect().height + padding + 13);
+      }));
+      setDeckLabelHeight(height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    labels.forEach((label) => observer.observe(label));
+    return () => observer.disconnect();
+  }, [active, deck, trackLanes]);
   /** One person's row-based track has its lane header pinned below the compact bar. */
   const soloPage = people.length === 1;
   // Person colours: on a page of several people, whatever number of them is visible.
@@ -383,7 +401,7 @@ export function Timeline({
       optionsFor && showAll && overflow[index] > 0 ? packFilms(lane.films, optionsFor(index)) : capped[index],
     );
 
-    const stack = deck ? stackDeckLanes(items.length, deckRoom) : stackLanes(items.map(rowCount));
+    const stack = deck ? stackDeckLanes(items.length, deckRoom, deckLabelHeight) : stackLanes(items.map(rowCount));
     const connectorLanes = items.map((laneItems, index) => ({ box: stack[index], items: laneItems }));
     const connectors = buildConnectors(connectorLanes, today);
     const membership = filmMembership(connectorLanes, today);
@@ -438,7 +456,7 @@ export function Timeline({
       accents,
       notes,
     };
-  }, [deck, deckRoom, embed, embedRows, entries, hubId, showAll, isCombined, lanes, pxPerYear, slots, today, trackLanes]);
+  }, [deck, deckRoom, deckLabelHeight, embed, embedRows, entries, hubId, showAll, isCombined, lanes, pxPerYear, slots, today, trackLanes]);
 
   const { scale, width, boxes } = layout;
   /** Where the first collaboration's card is on the track, or null on a page without one: where the timeline opens. */
@@ -1057,10 +1075,8 @@ export function Timeline({
                         removeHref={removePersonHref(people, person.id)}
                         divider={laneIndex < trackLanes.length - 1}
                         onOpenPerson={onOpenPerson}
-                        // One person: the header stays under the page bar (the track opens scrolled to its baseline, and the header is as tall as the lane), and has no
-                        // biography teaser: their masthead, over the track, says the start of it and opens the panel.
+                        // One person's row-based header stays under the compact page bar while the track scrolls.
                         pinTop={soloPage ? TRACK_TOP : undefined}
-                        bio={!soloPage && !deck}
                         summary={deck ? laneSummaries[laneIndex] : undefined}
                       />
                     )}
