@@ -334,7 +334,7 @@ export function Timeline({
     [entries, isCombined, lanes],
   );
 
-  // Several people, each in a lane of their own: one poster row each, sharing the viewport (see `deckFilms`). One person's page keeps its rows of captioned cards.
+  // Several people share the viewport in two-row deck lanes. One person's page keeps its captioned card rows.
   const deck = !isCombined && !embed && people.length > 1;
   // Measure only the viewport, not its contents: growing the lanes must not feed back into their available height.
   // Hidden tabs keep their last measurement until shown, when the observer measures the new viewport before paint.
@@ -359,8 +359,9 @@ export function Timeline({
     const labels = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-lane-label]") ?? []);
     const measure = () => {
       const height = Math.max(0, ...labels.map((label) => {
-        const padding = Number.parseFloat(getComputedStyle(label.parentElement!).paddingTop) || 0;
-        return Math.ceil(label.getBoundingClientRect().height + padding + 13);
+        const style = getComputedStyle(label.parentElement!);
+        const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+        return Math.ceil(label.getBoundingClientRect().height + padding + 1);
       }));
       setDeckLabelHeight(height);
     };
@@ -392,9 +393,10 @@ export function Timeline({
       ? new Set(entries.filter((entry) => entry.shared).map((entry) => entry.film.id))
       : sharedAcrossLanes(trackLanes, today);
     // The row cap's packing (the Depth view's poster cap is the same function, at this default zoom), and the options to repack without it.
-    // A deck lane has one row and a poster for every film in it, so there is nothing to pack or to cap: "Show all films" changes nothing there.
+    // Deck lanes spread collisions across two rows but never cap posters: "Show all films" changes nothing there.
+    const deckQuietIds = deck ? quietFilmIds(lanes, today) : new Set<number>();
     const { quietIds, optionsFor, capped } = deck
-      ? { quietIds: quietFilmIds(lanes, today), optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, base)) }
+      ? { quietIds: deckQuietIds, optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, { ...base, priorityIds, quietIds: deckQuietIds })) }
       : packTrackLanes(trackLanes, lanes, priorityIds, base, today, embed ? { rows: embedRows, strict: true } : undefined);
     const overflow = capped.map(overflowCount);
     const items = trackLanes.map((lane, index) =>
@@ -843,7 +845,7 @@ export function Timeline({
   };
 
   const cardFor = (
-    { film, x }: PackedFilm<Film>,
+    { film, x, row }: PackedFilm<Film>,
     laneIndex: number,
     top: number,
     roles: string,
@@ -862,6 +864,7 @@ export function Timeline({
         left={x - cardWidthOf(quiet) / 2}
         top={top}
         deck={layout.levels[laneIndex]?.get(film.id)}
+        deckRow={deck ? row : undefined}
         tone={tone}
         quiet={quiet}
         accent={layout.accents.get(film.id) ?? null}
@@ -891,7 +894,7 @@ export function Timeline({
       <div
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col",
-          isCombined || embed ? "[--lane-head:0px]" : deck ? "[--lane-head:84px] sm:[--lane-head:176px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
+          isCombined || embed ? "[--lane-head:0px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
         )}
       >
         {/*
@@ -1095,7 +1098,7 @@ export function Timeline({
                             {items.map((item) =>
                               item.overflow
                                 ? nodeFor(item, false)
-                                : cardFor(item, laneIndex, deck ? deckCardTop(boxes[laneIndex].height) : cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
+                                : cardFor(item, laneIndex, deck ? deckCardTop(boxes[laneIndex].height, item.row) : cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
                             )}
                           </ol>
                           {/* The hovered, focused or open film's poster, in full and over the deck, in every lane that has the film. */}
@@ -1109,7 +1112,7 @@ export function Timeline({
                                   key={item.film.id}
                                   film={item.film}
                                   x={item.x}
-                                  top={deckCardTop(boxes[laneIndex].height)}
+                                  top={deckCardTop(boxes[laneIndex].height, item.row)}
                                   ring={tone === "lit" ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : (layout.accents.get(item.film.id) ?? "var(--text-strong)")}
                                 />
                               );

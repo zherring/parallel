@@ -471,7 +471,7 @@ export function lineYInLane(height: number): number {
 export interface LaneBox {
   top: number;
   height: number;
-  /** Baseline within the lane, when its poster row is centered in spare viewport space rather than bottom-aligned. */
+  /** Baseline within the lane, when the layout supplies its own padding. */
   lineY?: number;
 }
 
@@ -508,29 +508,43 @@ export function totalHeight(boxes: LaneBox[]): number {
 
 // ---- Deck lanes ------------------------------------------------------------
 //
-// A deck lane is a swim lane with one poster row: every film has a poster, at the x of its release, in the lane's one
-// row, and posters that are closer than a card's width overlap like a hand of cards, the best-known on top. Nothing is
-// packed into further rows and nothing is left as a bare node. Lanes share spare viewport height equally, with a minimum
-// tall enough for one poster. A deck card has no caption (captions would overlap too): the
+// A deck lane has two poster rows: overlapping solo work can use the upper row while shared films stay by the baseline.
+// Every film keeps a poster; dense clusters still overlap like a hand of cards, the best-known on top. Lanes share spare
+// viewport height equally, with enough room for both rows and a generously padded label. A deck card has no caption: the
 // film is named by its hover card, and its node on the lane's line is the precise way to reach a film buried in the deck.
 
-/** The natural height of a poster row, independent of its taller person label. */
-const DECK_POSTER_ROW_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
-/** Base minimum; measured label content can grow this for extra bullets or wrapped names. */
-export const DECK_LANE_HEIGHT = 176;
-/** Center the poster row and its baseline within the lane's share of the screen; never scale the poster itself. */
-export function deckCardTop(height: number): number {
-  return LANE_PAD_TOP + (height - DECK_POSTER_ROW_HEIGHT) / 2;
+export const DECK_ROWS = 2;
+/** Matching top/bottom breathing room for each lane, also used by the person label. */
+export const DECK_LANE_PADDING = 24;
+export const DECK_ROW_GAP = 16;
+/** Measured label content can grow this minimum; poster dimensions never shrink. */
+export const DECK_LANE_HEIGHT = DECK_LANE_PADDING * 2 + DECK_ROWS * POSTER_HEIGHT + (DECK_ROWS - 1) * DECK_ROW_GAP + LINE_TO_CARD;
+/** Row zero stands above the baseline; the extra row is a full poster and gap higher. Spare room stays above the posters. */
+export function deckCardTop(height: number, row = 0): number {
+  return height - DECK_LANE_PADDING - LINE_TO_CARD - POSTER_HEIGHT - row * (POSTER_HEIGHT + DECK_ROW_GAP);
 }
 /** Stacking levels the posters of unconnected films share, under the connector lines (see `deckLevels`). */
 export const DECK_LEVELS = 14;
 
-/** Every film of a lane as a card in the lane's one row, in x order (then id): none overflows. */
-export function deckFilms<F extends PackableFilm>(films: readonly F[], options: Pick<PackOptions, "pxPerYear" | "axisStartYear" | "pad">): PackedFilm<F>[] {
+/** Every film stays a poster. Shared work claims row zero; other collisions use the second row, then the least-overlapped deck. */
+export function deckFilms<F extends PackableFilm>(films: readonly F[], options: Pick<PackOptions, "pxPerYear" | "axisStartYear" | "pad" | "priorityIds" | "quietIds">): PackedFilm<F>[] {
   const scale = { pxPerYear: options.pxPerYear, axisStartYear: options.axisStartYear, pad: options.pad ?? TRACK_PAD };
-  return films
-    .map((film) => ({ film, x: xForDate(scale, film.releaseDate), row: 0, overflow: false }))
-    .sort((a, b) => a.x - b.x || a.film.id - b.film.id);
+  const items = films.map((film) => ({ film, x: xForDate(scale, film.releaseDate), row: 0, overflow: false }));
+  const ranked = [...items].sort((a, b) =>
+    Number(options.priorityIds?.has(b.film.id) ?? false) - Number(options.priorityIds?.has(a.film.id) ?? false)
+    || (b.film.voteCount ?? 0) - (a.film.voteCount ?? 0)
+    || a.x - b.x || a.film.id - b.film.id);
+  const rows: { left: number; right: number }[][] = Array.from({ length: DECK_ROWS }, () => []);
+  for (const item of ranked) {
+    const half = cardWidthOf(options.quietIds?.has(item.film.id) ?? false) / 2;
+    const left = item.x - half - CARD_GAP / 2;
+    const right = item.x + half + CARD_GAP / 2;
+    const overlap = rows.map((row) => row.reduce((sum, placed) => sum + Math.max(0, Math.min(right, placed.right) - Math.max(left, placed.left)), 0));
+    // Shared posters stay aligned between lanes even when their own cluster has to overlap.
+    item.row = options.priorityIds?.has(item.film.id) ? 0 : overlap.indexOf(Math.min(...overlap));
+    rows[item.row].push({ left, right });
+  }
+  return items.sort((a, b) => a.x - b.x || a.film.id - b.film.id);
 }
 
 /**
@@ -550,7 +564,7 @@ export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number
 /** Lanes share the viewport, never smaller than the base minimum or their measured labels; short screens scroll instead. */
 export function stackDeckLanes(count: number, availableHeight = 0, labelHeight = 0): LaneBox[] {
   const height = Math.max(DECK_LANE_HEIGHT, labelHeight, availableHeight / Math.max(1, count));
-  const lineY = deckCardTop(height) + POSTER_HEIGHT + LINE_TO_CARD;
+  const lineY = height - DECK_LANE_PADDING;
   return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }
 
