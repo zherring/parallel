@@ -103,8 +103,9 @@ for (const [width, height] of [
       await page.goto(`${SOLO}?view=timeline`);
       await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
       // The lane is taller than the screen: the track scrolls down as well as sideways, and opens at the baseline (the bottom).
-      const state = await timeline(page).evaluate((element) => ({ scrolls: element.scrollHeight > element.clientHeight + 1, atBottom: element.scrollTop + element.clientHeight >= element.scrollHeight - 1 }));
-      expect(state).toEqual({ scrolls: true, atBottom: true });
+      // The collapsed attribute is in server HTML too; wait for hydration to place the track before checking its opening position.
+      await expect.poll(() => timeline(page).evaluate((element) => ({ scrolls: element.scrollHeight > element.clientHeight + 1, atBottom: element.scrollTop + element.clientHeight >= element.scrollHeight - 1 })))
+        .toEqual({ scrolls: true, atBottom: true });
       // The body eases shut over 300ms: the bar is the compact one (a row of controls, about 60px) when it has.
       await expect.poll(async () => (await box(bar(page))).height).toBeLessThanOrEqual(64);
 
