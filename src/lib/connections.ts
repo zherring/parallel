@@ -41,43 +41,7 @@ export function connectionSlot(lanes: readonly number[], laneCount: number): num
   return GROUP_SLOT;
 }
 
-/** One chip of the legend: a colour and what it stands for. */
-export interface LegendEntry {
-  /** Stable React key and the identity used to emphasise one kind of connection. */
-  key: string;
-  /** null for the films every lane shares (green). */
-  slot: number | null;
-  /** The two lanes of a pair; null for everyone (green) and for the group slot. */
-  lanes: [number, number] | null;
-  /** Films of this kind on screen. */
-  count: number;
-}
-
-/** Key of a connector, shared by the legend chips and the lines they emphasise. */
+/** Stable identity of a connector's colour group. */
 export function connectionKey(slot: number | null): string {
   return slot === null ? "all" : `slot-${slot}`;
-}
-
-/**
- * The legend for the connectors on screen: green first (when films are shared by every
- * lane), then one entry per slot in use, in slot order. Only for 3+ lanes.
- */
-export function connectionLegend(
-  connectors: readonly { lanes: readonly number[]; slot: number | null }[],
-  laneCount: number,
-): LegendEntry[] {
-  if (laneCount < 3) return [];
-  const byKey = new Map<string, LegendEntry>();
-  for (const { lanes, slot } of connectors) {
-    const key = connectionKey(slot);
-    const entry = byKey.get(key);
-    if (entry) {
-      entry.count += 1;
-      continue;
-    }
-    const pair = slot !== null && slot < PAIR_SLOTS && lanes.length === 2 ? ([lanes[0], lanes[1]] as [number, number]) : null;
-    byKey.set(key, { key, slot, lanes: pair, count: 1 });
-  }
-  const rank = (entry: LegendEntry) => (entry.slot === null ? -1 : entry.slot);
-  return [...byKey.values()].sort((a, b) => rank(a) - rank(b));
 }

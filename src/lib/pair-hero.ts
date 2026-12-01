@@ -52,7 +52,18 @@ export interface HeroBio {
   text: string;
 }
 
-export type HeroNote = HeroQuote | HeroDescription | HeroBlurb | HeroBio;
+/** Factual fallback for a pairing without authored text: each person's role and notable released work. */
+export interface HeroPeopleNote {
+  kind: "people";
+  people: {
+    id: number;
+    name: string;
+    role: string | null;
+    films: { id: number; title: string }[];
+  }[];
+}
+
+export type HeroNote = HeroQuote | HeroDescription | HeroBlurb | HeroBio | HeroPeopleNote;
 
 /** The longest a quote is set in the hero (in characters, whitespace folded): a longer one is not the hero's, it is never shown cut. The link under it goes to the whole of it. */
 export const QUOTE_CHARS = 240;

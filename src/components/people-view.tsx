@@ -4,9 +4,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { PillPerson } from "@/components/depth/people-pill";
 import { FilmPanel } from "@/components/film-panel/film-panel";
-import { PairHeroBody } from "@/components/hero/pair-hero-body";
-import { useHeroCollapse } from "@/components/hero/use-hero-collapse";
-import { usePairHero } from "@/components/hero/use-pair-hero";
 import { PageHeadline } from "@/components/page-headline";
 import { PeopleBar } from "@/components/people-bar";
 import { PeopleStagingProvider } from "@/components/people-staging";
@@ -14,10 +11,10 @@ import { PersonPaletteProvider, usePersonPalette, usePortraitPersonHexes } from 
 import { PersonPanel } from "@/components/person-panel/person-panel";
 import { rememberOpener } from "@/components/side-panel/side-panel";
 import { FilmsSection } from "@/components/timeline/films-section";
+import { CollaborationFilters } from "@/components/timeline/collaboration-filters";
 import { useFilmPrefs } from "@/components/timeline/use-film-prefs";
 import { useFilmsTable } from "@/components/timeline/use-films-table";
 import { useUrlPeriod } from "@/components/timeline/use-period";
-import { revealFilmRow } from "@/components/timeline/reveal-film-row";
 import { useViewTab } from "@/components/timeline/use-view-tab";
 import { Timeline, type LaneData, type TimelineHandle } from "@/components/timeline/timeline";
 import { Together } from "@/components/timeline/together";
@@ -25,13 +22,14 @@ import { cardFilms } from "@/lib/card-films";
 import type { PairClippings } from "@/lib/clippings";
 import { voiceClippings } from "@/lib/clippings-view";
 import { toggleHidden } from "@/lib/combined-track";
+import { collaborationGroups, selectedCollaborationGroup } from "@/lib/collaboration-groups";
 import type { PairCritics } from "@/lib/critics";
 import { pageViewHref } from "@/lib/depth-url";
+import { faceOff, faceOffOrder, sharedPair } from "@/lib/face-off";
 import { effectiveTrackMode } from "@/lib/film-prefs";
 import { personRows, sharedRows } from "@/lib/film-rows";
-import { carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
+import { TABLE_GROUP_PARAM, carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
 import { laneSummary } from "@/lib/lanes";
-import { quoteHref, type HeroNote } from "@/lib/pair-hero";
 import { periodLabel, resolvePeriod, spanOfYears } from "@/lib/period";
 import { personColorCss } from "@/lib/person-colors";
 import { montagePosters } from "@/lib/portrait-treatment";
@@ -57,8 +55,6 @@ interface Props {
   clippings: PairClippings | null;
   /** What critics and scholars have written about the collaboration of the two people of a pair (the Clippings tab's critics' quotes and "More reading"); null for one person, 3 or more, or a pair without any. */
   critics: PairCritics | null;
-  /** What the pair hero says beside the portraits (the pair's first quote, a curated description or its blurb), worked out on the server; null for none. */
-  heroNote: HeroNote | null;
 }
 
 /** The flat page keeps the view the visitor is on (Timeline, Table; Films is another page) in the address that staged changes to the people lead to: read from the address bar when they are applied. */
@@ -79,7 +75,7 @@ export function PeopleView(props: Props) {
   );
 }
 
-function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critics, heroNote }: Props) {
+function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critics }: Props) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   // The display preferences are shared with the Depth view (`?view=depth`), which a visitor moves to and from: see `useFilmPrefs`.
@@ -106,7 +102,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     () => (clippings ? voiceClippings(clippings, timelines.map(({ person }, index) => ({ id: person.id, profilePath: person.profilePath, posters: posters[index] }))) : null),
     [clippings, timelines, posters],
   );
-  // Lanes are parked (see `LANES_ENABLED`): whatever track mode is held, the flat timeline is the one combined track.
+  // The flat timeline of several people is one lane each, unless the lanes are parked (see `LANES_ENABLED`) or the combined track is held.
   const shownTrackMode = effectiveTrackMode(trackMode);
   const combined = multi && shownTrackMode === "combined";
 
@@ -119,6 +115,10 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     () => (includeMinor ? sharedFilmsPairwise(timelines, { includeMinor: true, today }) : pairwise),
     [includeMinor, pairwise, timelines, today],
   );
+  // One canonical shared list for the pair; pairwise lists for 3+ people. Counts and hub detection use these too.
+  const collaborations = useMemo(() => people.length === 2
+    ? [{ a: people[0].id, b: people[1].id, films: sharedNow }]
+    : pairwiseNow, [people, sharedNow, pairwiseNow]);
   const minorExtra = useMemo(
     () =>
       multi && !includeMinor && shared.length === 0 ? sharedFilms(timelines, { includeMinor: true, today }).length : 0,
@@ -133,10 +133,8 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   const soloRows = useMemo(() => (multi ? [] : personRows(timelines[0], includeMinor)), [multi, timelines, includeMinor]);
   // Films whose every credit is minor: what the toggle would add to an otherwise empty list.
   const soloMinorExtra = !multi && !includeMinor && soloRows.length === 0 ? timelines[0].films.length : 0;
-  // The films the table lists (and the headline counts, and Export writes): the films the people share, or one person's films. The table's state
-  // is held here, not in the section, so that Export (in the page bar's gear) writes them in the order the table is sorted in right now.
+  // "All" is the intersection shared by everyone, not the union of their collaborations. Pair buttons choose their own shared lists below.
   const rows = useMemo(() => (multi ? sharedRows(sharedNow, people) : soloRows), [multi, sharedNow, people, soloRows]);
-  const table = useFilmsTable(rows, today);
 
   const lanes: LaneData[] = useMemo(
     () =>
@@ -151,8 +149,25 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     [timelines, includeMinor],
   );
 
+  const groups = useMemo(() => collaborationGroups(lanes, collaborations), [lanes, collaborations]);
+  const selectedGroup = selectedCollaborationGroup(groups, rows.length, new URLSearchParams(search).get(TABLE_GROUP_PARAM));
+  const setChosenGroup = useCallback((key: string | null) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set(TABLE_GROUP_PARAM, key ?? "all");
+    window.history.replaceState(null, "", url);
+  }, []);
+  const tablePeople = useMemo(() => selectedGroup ? people.filter((person) => selectedGroup.personIds.includes(person.id)) : people, [people, selectedGroup]);
+  const tableRows = useMemo(() => {
+    const pair = selectedGroup ? sharedPair(collaborations, ...selectedGroup.personIds) : undefined;
+    return pair ? sharedRows(pair.films, tablePeople) : rows;
+  }, [collaborations, tablePeople, rows, selectedGroup]);
+  const table = useFilmsTable(tableRows, today);
+
   // Combined: the people whose eye is on.
-  const visibleLanes = useMemo(() => lanes.filter((lane) => !hiddenIds.has(lane.person.id)), [lanes, hiddenIds]);
+  const shownLanes = useMemo(() => lanes.filter((lane) => !hiddenIds.has(lane.person.id)), [lanes, hiddenIds]);
+  // Three people in lanes, one of whom worked with each of the other two: a face-off, that person's lane between the others' (see `lib/face-off`).
+  const face = useMemo(() => (combined ? null : faceOff(shownLanes, collaborations)), [combined, shownLanes, collaborations]);
+  const visibleLanes = useMemo(() => faceOffOrder(shownLanes, face), [shownLanes, face]);
   // The people pill's rows. A person's palette slot is their lane's position (the URL order, see `personSlots`).
   const pillPeople: PillPerson[] = useMemo(
     () =>
@@ -173,7 +188,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       timelineRef.current?.rememberCenter();
       setHiddenIds((prev) => toggleHidden(prev, personId, people.map((p) => p.id)));
     },
-    [people],
+    [people, setHiddenIds],
   );
   // Filtering can change the axis; keep the year in the middle before updating either view.
   const handleIncludeMinorChange = useCallback((next: boolean) => {
@@ -187,12 +202,12 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   const handleSelect = useCallback((id: number, trigger?: HTMLElement) => {
     rememberOpener(trigger ?? null);
     setPanel(openFilm(id));
-  }, []);
+  }, [setPanel]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);
     setPanel(openPerson(id));
-  }, []);
+  }, [setPanel]);
 
   // The names in the Clippings tab, the hero and the people pill's rows open the same person panel, with the same roles.
   const personPanel: PersonPanelAccess = useMemo(
@@ -204,7 +219,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   );
 
   // The shell hands focus back to the opener itself (see SidePanel); this only closes.
-  const handleClose = useCallback(() => setPanel(null), []);
+  const handleClose = useCallback(() => setPanel(null), [setPanel]);
 
   // The years of the films a shared link is about (the ones its preview card shows): the Share menu's Period
   // choices, and what the page's own `?from=&to=` is resolved against, so the server and the browser agree.
@@ -228,69 +243,12 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       setRevealTick((tick) => tick + 1);
       setView(next);
     },
-    [view, setView],
-  );
-
-  // ---- the pair hero ------------------------------------------------------------------------------------------------------------------
-  const { subtitle, chips } = usePairHero({ timelines, rows, includeMinor, today });
-  // The hero follows the Timeline's track or the Table's page scroll. Quotes keeps the compact bar independently of its own deck scroller.
-  const timelineView = view === "timeline";
-  const getHeroScroller = useCallback(() => (timelineView ? (timelineRef.current?.getScroller() ?? null) : window), [timelineView]);
-  const { collapsed, collapse } = useHeroCollapse({
-    getScroller: getHeroScroller,
-    axis: timelineView ? "both" : "y",
-    landing: timelineView ? undefined : 0,
-    resetKey: view,
-  });
-  /**
-   * A chip pressed: the view brings that film into sight. The Timeline scrolls the track so that its card is in the middle and focuses it, the Table scrolls
-   * its row into view and lights it for a moment, and the Quotes have no film to go to, so the film's panel opens; so does it for a film the view does not show
-   * (a person's eye is off, so their films are not on the track). The hero collapses, so that it is not over what was brought into view.
-   */
-  const jumpToFilm = useCallback(
-    (filmId: number) => {
-      if (view === "timeline") {
-        const target = timelineRef.current?.revealFilm(filmId);
-        if (target) {
-          target.focus({ preventScroll: true });
-          collapse();
-          return;
-        }
-      } else if (view === "table" && revealFilmRow(filmId)) {
-        collapse();
-        return;
-      }
-      handleSelect(filmId);
-    },
-    [view, collapse, handleSelect],
-  );
-  // A wheel over the band is the visitor moving the track under it; a track with nothing to scroll does not move, and the hero gives way all the same.
-  const forwardWheel = useCallback(
-    (deltaX: number, deltaY: number) => {
-      const scroller = timelineRef.current?.getScroller();
-      if (!scroller) return;
-      const [left, top] = [scroller.scrollLeft, scroller.scrollTop];
-      scroller.scrollBy(deltaX, deltaY);
-      if (scroller.scrollLeft === left && scroller.scrollTop === top) collapse();
-    },
-    [collapse],
-  );
-  const featuredQuoteHref = heroNote?.kind === "quote" ? quoteHref(pathname, search, heroNote.id) : null;
-  const heroBody = (
-    <PairHeroBody
-      people={pillPeople}
-      note={heroNote}
-      quoteHref={featuredQuoteHref}
-      chips={chips}
-      together={multi}
-      onChip={jumpToFilm}
-      onOpenPerson={handleOpenPerson}
-    />
+    [view, setView, setRevealTick],
   );
 
   const exportList = useMemo(
-    () => ({ films: table.rows, today, names: people.map((person) => person.name) }),
-    [table.rows, today, people],
+    () => ({ films: table.rows, today, names: tablePeople.map((person) => person.name) }),
+    [table.rows, today, tablePeople],
   );
 
   // The note over the panels: it says what the page is showing and takes the period away. Its line is kept (see `FilmsSection`),
@@ -316,7 +274,9 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       ref={timelineRef}
       active={view === "timeline"}
       lanes={visibleLanes}
+      collaborations={collaborations}
       combined={combined}
+      hubId={face?.hubId ?? null}
       showAll={showAll}
       people={people}
       includeMinor={includeMinor}
@@ -343,8 +303,8 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
         // The eyes are the pill's, where the films they show and hide are: the Timeline of several people (the Table and Clippings list films the
         // eyes do not change, and Focus draws them all).
         onToggleVisible={multi && view === "timeline" ? handleToggleVisible : undefined}
-        // Quotes keeps the compact pairing/navigation bar, without the expanded masthead.
-        hero={{ subtitle, collapsed: collapsed || view === "clippings", body: timelineView ? heroBody : null, onWheel: forwardWheel }}
+        // The expanded banner belongs to Films alone. Every flat view opens with the compact people/navigation bar.
+        hero={{ subtitle: "", collapsed: true, body: null }}
         clippings={clippingsTab}
         view={view}
         hrefFor={hrefFor}
@@ -353,7 +313,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
         onShowAllChange={handleShowAllChange}
         includeMinor={includeMinor}
         onIncludeMinorChange={handleIncludeMinorChange}
-        settingsMessage={showingMessage(multi ? sharedNow.length : soloRows.length, multi)}
+        settingsMessage={showingMessage(view === "table" ? tableRows.length : rows.length, multi)}
         share={share}
         exportList={exportList}
         backdrop
@@ -366,18 +326,26 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       <PageHeadline people={people} count={rows.length} />
       {/* As wide as the page, with the bar's own gutter (12px): the Timeline spans it, and the Table and Quotes keep a reading column (see `FilmsSection`). Its top is under the bar (4.5rem), or under the title of the expanded hero when that wraps to more lines (see `PeopleBar`). */}
       <div className="w-full min-w-0 px-3 pb-8 pt-[max(4.5rem,var(--people-bar-top,0px))]">
-        {/* Only the Table has an in-page masthead; Quotes keeps the compact bar and its own full-screen layout. */}
-        {view === "table" && <div className="pb-2 pt-0.5">{heroBody}</div>}
         {/* The combined timeline's colours, as custom properties (src/lib/person-colors.ts): the hover card is in a portal. */}
         {multi && <style>{personColorCss(paletteHexes)}</style>}
 
         {multi ? (
           <Together
             people={people}
-            rows={rows}
+            tablePeople={tablePeople}
+            timelineEmpty={people.length > 2 ? groups.length === 0 && rows.length === 0 : rows.length === 0}
+            rows={tableRows}
             table={table}
             revealTick={revealTick}
-            pairwise={pairwiseNow}
+            tableControls={people.length > 2 ? (
+              <CollaborationFilters
+                peopleCount={people.length}
+                allCount={rows.length}
+                groups={groups}
+                selected={selectedGroup?.key ?? null}
+                onChange={setChosenGroup}
+              />
+            ) : undefined}
             minorExtra={minorExtra}
             upcomingExtra={upcomingExtra}
             note={periodNote}

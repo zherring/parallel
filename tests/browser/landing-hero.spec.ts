@@ -438,7 +438,22 @@ test("the headline and the line under it are plain text: they can be selected by
   expect(new URL(page.url()).pathname).toBe(path);
 });
 
-test("clicking a poster, or the names, opens the pair's page", async ({ page }) => {
+test("clicking a poster, or the names, opens the pair's page", async ({ next, page }) => {
+  // This checks navigation, not live TMDB. Without the proxy fixture a random pair's real requests can
+  // time out and occupy the shared client's request slots, breaking unrelated specs that follow it.
+  const people = new Map(buildHeroPairings().flatMap((pairing) => pairing.people.map((person) => [person.id, person] as const)));
+  next.onFetch((request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== "api.themoviedb.org") return "abort";
+    const match = url.pathname.match(/^\/3\/person\/(\d+)(\/movie_credits)?$/);
+    const person = match ? people.get(Number(match[1])) : undefined;
+    if (match && person) {
+      if (!match[2]) return Response.json({ id: person.id, name: person.name, profile_path: person.profilePath, biography: "A biography." });
+      return Response.json({ cast: [1, 2, 3].map((id) => ({ id, title: `Navigation Film ${id}`, release_date: `200${id}-01-01`, poster_path: null, vote_count: 100, order: 0, character: "Lead" })), crew: [] });
+    }
+    if (url.pathname === "/3/discover/movie") return Response.json({ total_pages: 1, results: [] });
+    return "abort";
+  });
   for (const target of ["poster", "names"] as const) {
     await page.goto("/");
     await ready(page);

@@ -103,9 +103,10 @@ describe("buildHeroPairings", () => {
 
   it("builds an entry with three to five posters for every real pairing", () => {
     const all = buildHeroPairings();
-    expect(all).toHaveLength(EXAMPLE_PAIRINGS.length);
+    expect(all).toHaveLength(EXAMPLE_PAIRINGS.filter((pairing) => pairing.people.length === 2).length);
     for (const entry of all) {
-      expect(entry.posters.length).toBeGreaterThanOrEqual(HERO_POSTER_MIN);
+      const source = EXAMPLE_PAIRINGS.find((pair) => pair.people.map((person) => person.id).sort((a, b) => a - b).join("+") === entry.key)!;
+      expect(entry.posters.length).toBeGreaterThanOrEqual(Math.min(source.minimumSharedFilms ?? HERO_POSTER_MIN, HERO_POSTER_MIN));
       expect(entry.posters.length).toBeLessThanOrEqual(HERO_POSTER_COUNT);
     }
   });
@@ -123,6 +124,14 @@ describe("buildHeroPairings", () => {
 });
 
 describe("buildGenreSections", () => {
+  it("puts the full trio in Action & Western and opens its comparison Timeline, not the Featured rotation", () => {
+    const cards = buildGenreSections().find((section) => section.genre.id === "action-western")!.cards;
+    const trio = cards.find((card) => card.people.length === 3)!;
+    expect(trio.people.map((person) => person.id)).toEqual([138, 287, 7467]);
+    expect(trio.sharedCount).toBe(1);
+    expect(trio.href).toBe("/p/138-quentin-tarantino+287-brad-pitt+7467-david-fincher?view=timeline");
+    expect(heroPool(buildHeroPairings()).some((entry) => entry.key === "138+287+7467")).toBe(false);
+  });
   it("groups cards by genre in genre order and leaves out empty genres", () => {
     const sections = buildGenreSections(pairings, data, genres);
     expect(sections.map((s) => s.genre.id)).toEqual(["classic", "horror"]);

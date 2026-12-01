@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laneScrollTop, mostVisibleLane } from "@/lib/lane-dock";
+import { mostVisibleLane } from "@/lib/lane-dock";
 import { AXIS_HEIGHT, stackLanes } from "@/lib/timeline-layout";
 
 // Two-row lanes are 338px tall, one-row lanes 188px (see laneHeight). The scroller shows the
@@ -64,18 +64,5 @@ describe("mostVisibleLane", () => {
     expect(mostVisibleLane(boxes, 0, AXIS_HEIGHT + 100)).toBe(mostVisibleLane(boxes, 0, AXIS_HEIGHT + 100, AXIS_HEIGHT));
     // Without an axis the whole scroller is lane area, which moves the tie.
     expect(mostVisibleLane(stackLanes([1, 1]), 94, 232, 0)).toBe(1);
-  });
-});
-
-describe("laneScrollTop", () => {
-  it("is the lane's top, which lands it at the top of the scroller", () => {
-    expect(laneScrollTop(boxes, 0)).toBe(0);
-    expect(laneScrollTop(boxes, 1)).toBe(boxes[1].top);
-    expect(laneScrollTop(boxes, 3)).toBe(boxes[3].top);
-  });
-
-  it("is 0 for an unknown lane", () => {
-    expect(laneScrollTop(boxes, 9)).toBe(0);
-    expect(laneScrollTop([], 0)).toBe(0);
   });
 });

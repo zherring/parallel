@@ -471,6 +471,8 @@ export function lineYInLane(height: number): number {
 export interface LaneBox {
   top: number;
   height: number;
+  /** Baseline within the lane, when its poster row is centered in spare viewport space rather than bottom-aligned. */
+  lineY?: number;
 }
 
 /** The height of the track of a frame in a post with `rows` rows of cards: its one lane and the year axis, at full size (the frame scales it down when it has less room). */
@@ -496,12 +498,60 @@ export function stackLanes(rowCounts: number[]): LaneBox[] {
 
 /** y of the line (every node's centre) of the lane in `box`, from the top of the first lane. */
 export function nodeY(box: LaneBox): number {
-  return box.top + lineYInLane(box.height);
+  return box.top + (box.lineY ?? lineYInLane(box.height));
 }
 
 export function totalHeight(boxes: LaneBox[]): number {
   const last = boxes[boxes.length - 1];
   return last ? last.top + last.height : 0;
+}
+
+// ---- Deck lanes ------------------------------------------------------------
+//
+// A deck lane is a swim lane with one poster row: every film has a poster, at the x of its release, in the lane's one
+// row, and posters that are closer than a card's width overlap like a hand of cards, the best-known on top. Nothing is
+// packed into further rows and nothing is left as a bare node. Lanes share spare viewport height equally, with a minimum
+// tall enough for one poster. A deck card has no caption (captions would overlap too): the
+// film is named by its hover card, and its node on the lane's line is the precise way to reach a film buried in the deck.
+
+/** The natural height of a poster row, independent of its taller person label. */
+const DECK_POSTER_ROW_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
+/** Base minimum; measured label content can grow this for extra bullets or wrapped names. */
+export const DECK_LANE_HEIGHT = 176;
+/** Center the poster row and its baseline within the lane's share of the screen; never scale the poster itself. */
+export function deckCardTop(height: number): number {
+  return LANE_PAD_TOP + (height - DECK_POSTER_ROW_HEIGHT) / 2;
+}
+/** Stacking levels the posters of unconnected films share, under the connector lines (see `deckLevels`). */
+export const DECK_LEVELS = 14;
+
+/** Every film of a lane as a card in the lane's one row, in x order (then id): none overflows. */
+export function deckFilms<F extends PackableFilm>(films: readonly F[], options: Pick<PackOptions, "pxPerYear" | "axisStartYear" | "pad">): PackedFilm<F>[] {
+  const scale = { pxPerYear: options.pxPerYear, axisStartYear: options.axisStartYear, pad: options.pad ?? TRACK_PAD };
+  return films
+    .map((film) => ({ film, x: xForDate(scale, film.releaseDate), row: 0, overflow: false }))
+    .sort((a, b) => a.x - b.x || a.film.id - b.film.id);
+}
+
+/**
+ * Which poster is over which in a deck lane, by film id: a level from 1 (the bottom of the deck) to `DECK_LEVELS` (the
+ * top), by vote count, so the best-known film of a pile is the one in full view. The levels are few because the posters
+ * of unconnected films sit under the connector lines; films with equal levels fall back to their order on the track.
+ */
+export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number, number> {
+  const ranked = [...items].sort((a, b) => (a.film.voteCount ?? 0) - (b.film.voteCount ?? 0) || b.film.id - a.film.id);
+  const levels = new Map<number, number>();
+  ranked.forEach((item, index) => {
+    levels.set(item.film.id, 1 + Math.floor((index * DECK_LEVELS) / Math.max(1, ranked.length)));
+  });
+  return levels;
+}
+
+/** Lanes share the viewport, never smaller than the base minimum or their measured labels; short screens scroll instead. */
+export function stackDeckLanes(count: number, availableHeight = 0, labelHeight = 0): LaneBox[] {
+  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, availableHeight / Math.max(1, count));
+  const lineY = deckCardTop(height) + POSTER_HEIGHT + LINE_TO_CARD;
+  return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }
 
 // ---- Connectors ------------------------------------------------------------

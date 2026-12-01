@@ -163,13 +163,14 @@ export function parseView(
   return hasSortParams(params) ? "table" : DEFAULT_VIEW;
 }
 
-/** What a redirect to another spelling of a page's address carries of the view: `view`, the table's `sort` and `dir`, and `quote`. Others are not the view's. */
-const VIEW_PARAMS = [VIEW_PARAM, SORT_PARAM, DIR_PARAM, QUOTE_PARAM] as const;
+/** What a canonical redirect carries of the view: `view`, Table `sort`/`dir`/`group`, and `quote`. */
+export const TABLE_GROUP_PARAM = "group";
+const VIEW_PARAMS = [VIEW_PARAM, SORT_PARAM, DIR_PARAM, QUOTE_PARAM, TABLE_GROUP_PARAM] as const;
 
 /**
  * Those of the view's own parameters (see `VIEW_PARAMS`) that a `searchParams` object has, with a value, in that order and
  * as written (the first of a repeated one): for a redirect to the canonical address of a page, which must open on
- * the same view, sort and quote as the address it replaces.
+ * the same view, sort, collaboration group and quote as the address it replaces.
  */
 export function viewParams(query: Record<string, ParamValue>): URLSearchParams {
   const all = paramsOf(query);

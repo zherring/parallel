@@ -1,6 +1,6 @@
 /**
- * Pure helpers for the lane avatars: which lane is most in view, and where to scroll to bring
- * a lane to the top. Lane boxes are the ones from `stackLanes` (y from the first lane's top,
+ * Which lane is most in view, to preserve the scroll position when row-based tracks repack.
+ * Lane boxes are the ones from `stackLanes` (y from the first lane's top,
  * which is the top of the scroller's content: the year axis is a sticky row under the last lane).
  */
 
@@ -34,12 +34,4 @@ export function mostVisibleLane(
     }
   });
   return best;
-}
-
-/**
- * scrollTop that puts the lane's top edge at the top of the scroller. The browser clamps it,
- * so the last lanes simply scroll as far as they can (the axis stays under them).
- */
-export function laneScrollTop(boxes: readonly LaneBox[], index: number): number {
-  return Math.max(0, boxes[index]?.top ?? 0);
 }

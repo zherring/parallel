@@ -66,11 +66,11 @@ test("⌘K opens a full-screen people search on a page too short to scroll, with
   await page.setViewportSize({ width: 1440, height: 900 });
   const gear = await openPage(page);
 
-  // The premise: the hero cannot collapse, so the people pill is inert and out of reach, and the page has nothing to scroll.
+  // Even a page with nothing to scroll has the compact people pill and the keyboard shortcut.
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
   await page.mouse.wheel(0, 600);
-  expect(await heroState(page)).toBe("expanded");
-  await expect(page.locator("[data-people-pill]").locator("xpath=..")).toHaveAttribute("inert", "");
+  expect(await heroState(page)).toBe("collapsed");
+  await expect(bar(page).getByRole("button", { name: /^People on this page/ })).toBeVisible();
 
   await page.keyboard.press(SHORTCUT);
   const dialog = overlay(page);
@@ -366,10 +366,10 @@ test("a visitor who asked for less motion gets no animation, and anyone else a q
 
 for (const view of ["timeline", "table", "depth"] as const) {
   // The Table of a pair with nothing together is the page too short to scroll: its hero never collapses (the premise of the test above).
-  const collapses = view !== "table";
-  test(`on the ${view} view, with the hero expanded${collapses ? " and collapsed" : ""}, ⌘K opens the overlay and ⌘K closes it`, async ({ page }) => {
+  const collapses = view === "depth";
+  test(`on the ${view} view, ⌘K opens and closes the overlay${collapses ? " before and after collapsing the hero" : ""}`, async ({ page }) => {
     await openPage(page, `${QUIET_PATH}?view=${view}`);
-    await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
+    await expect(bar(page)).toHaveAttribute("data-hero", view === "depth" ? "expanded" : "collapsed");
     await page.keyboard.press(SHORTCUT);
     await expect(overlaySearch(page)).toBeFocused();
     await page.keyboard.press(SHORTCUT);
@@ -397,11 +397,10 @@ const isMac = (page: Page) => page.evaluate(() => /^(mac|iphone|ipad|ipod)/i.tes
 test.describe("the gear's People row on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("on a table too short to collapse the hero, the gear's People row opens the overlay with the people listed, the sheet gone, and closing it puts focus on the gear", async ({ page }) => {
+  test("on a compact table, the gear's People row opens the overlay with the people listed, the sheet gone, and closing it puts focus on the gear", async ({ page }) => {
     const gear = await openPage(page);
-    // The premise: the hero cannot collapse, so the pill is out of reach and a phone has no keys.
-    await expect(page.locator("[data-people-pill]").locator("xpath=..")).toHaveAttribute("inert", "");
-    expect(await heroState(page)).toBe("expanded");
+    await expect(bar(page).getByRole("button", { name: /^People on this page/ })).toBeVisible();
+    expect(await heroState(page)).toBe("collapsed");
 
     await gear.tap();
     await expect(settingsSheet(page)).toBeVisible();

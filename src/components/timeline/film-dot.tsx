@@ -19,6 +19,8 @@ interface FilmDotProps extends Omit<SVGProps<SVGCircleElement>, "cx" | "cy" | "r
   fill: string;
   /** A multiple of the node's size, 1 on a pair's page; the landing page's timeline makes them smaller where its axis is crowded. */
   scale?: number;
+  /** A soft glow in the node's own colour, for a film more than one lane shows (the deck lanes: the node is where the lanes meet). */
+  glow?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ interface FilmDotProps extends Omit<SVGProps<SVGCircleElement>, "cx" | "cy" | "r
  * one shared by every lane larger, white on a pair's page (green with a glow elsewhere) and ringed in the page's colour, so it reads over the line and the
  * dots beside it. Place it in an `<svg>`, over the line.
  */
-export function FilmDot({ x, y, tone, colored, palette, fill, scale = 1, ...rest }: FilmDotProps) {
+export function FilmDot({ x, y, tone, colored, palette, fill, scale = 1, glow = false, ...rest }: FilmDotProps) {
   const lit = tone === "lit";
   return (
     <circle
@@ -36,7 +38,11 @@ export function FilmDot({ x, y, tone, colored, palette, fill, scale = 1, ...rest
       r={(colored && tone === "plain" ? NODE_RADIUS.some - 0.5 : NODE_RADIUS[tone]) * scale}
       stroke={tone === "plain" ? undefined : "var(--bg)"}
       strokeWidth={tone === "plain" ? undefined : 1.5 * scale}
-      style={{ ...(lit && !palette ? LIT_GLOW : undefined), fill: lit ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : fill }}
+      style={{
+        ...(lit && !palette ? LIT_GLOW : undefined),
+        ...(glow && tone !== "plain" && (palette || !lit) ? { filter: `drop-shadow(0 0 4px ${lit ? MADE_TOGETHER_WHITE : fill})` } : undefined),
+        fill: lit ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : fill,
+      }}
     />
   );
 }
