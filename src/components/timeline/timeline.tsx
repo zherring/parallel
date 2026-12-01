@@ -24,7 +24,7 @@ import { filmCardContent } from "@/lib/film-credits";
 import { filmCountLabel, joinNames } from "@/lib/format";
 import { tmdbImage } from "@/lib/images";
 import { outsidePeriodIds, type Period, type YearSpan } from "@/lib/period";
-import { laneSummary, peopleHref, removePersonHref, type PersonRef } from "@/lib/lanes";
+import { laneSummary, removePersonHref, type PersonRef } from "@/lib/lanes";
 import { mostVisibleLane } from "@/lib/lane-dock";
 import { separateMinimapFilms } from "@/lib/minimap-films";
 import { personColor, personGlow, personSlots, type PersonTint } from "@/lib/person-colors";
@@ -351,7 +351,6 @@ export function Timeline({
     observer.observe(scroller);
     return () => observer.disconnect();
   }, [active, deck]);
-  const multi = lanes.length > 1;
   /** One person's row-based track has its lane header pinned below the compact bar. */
   const soloPage = people.length === 1;
   // Person colours: on a page of several people, whatever number of them is visible.
@@ -1055,7 +1054,6 @@ export function Timeline({
                         roles={info.roles}
                         facts={info.facts}
                         span={info.span}
-                        soloHref={multi ? peopleHref([person]) : null}
                         removeHref={removePersonHref(people, person.id)}
                         divider={laneIndex < trackLanes.length - 1}
                         onOpenPerson={onOpenPerson}

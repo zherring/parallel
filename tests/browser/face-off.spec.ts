@@ -284,6 +284,18 @@ test.describe("face-off", () => {
   });
 
 
+  test("lane names open details and restore focus, just like their portraits", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const name = timeline(page).locator("h2").getByRole("button", { name: "Quentin Tarantino", exact: true });
+    await name.click();
+    const details = page.getByRole("dialog", { name: "Quentin Tarantino", exact: true });
+    await expect(details).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(name).toBeFocused();
+    await expect(page).toHaveURL(`${FACE_OFF}?view=timeline`);
+  });
+
+
 });
 
 test.describe("face-off without an all-person film", () => {

@@ -14,8 +14,6 @@ interface LaneHeaderProps {
   facts: string;
   /** Compact "1992–2026" for the narrow header. */
   span: string;
-  /** Link to the person's solo page; null when they are the only person. */
-  soloHref: string | null;
   /** Page without this person; `/` when they are the last one. */
   removeHref: string;
   /**
@@ -75,7 +73,6 @@ export function LaneHeader({
   roles,
   facts,
   span,
-  soloHref,
   removeHref,
   divider,
   onOpenPerson,
@@ -135,13 +132,9 @@ export function LaneHeader({
               id={`person-${person.id}`}
               className={`break-words text-[11px] font-semibold leading-tight text-strong ${compact ? "sm:text-[15px]" : "sm:text-base"}`}
             >
-              {soloHref ? (
-                <Link href={soloHref} prefetch={false} className="hover:underline">
-                  {person.name}
-                </Link>
-              ) : (
-                person.name
-              )}
+              <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenPerson(person.id, event.currentTarget)} className="cursor-pointer text-inherit hover:underline">
+                {person.name}
+              </button>
             </h2>
             {roles && !compact && <p className="mt-0.5 hidden text-xs leading-snug text-body sm:line-clamp-2">{roles}</p>}
             {compact && summary.length > 0 && (

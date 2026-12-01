@@ -19,7 +19,6 @@ const props = {
   roles: "Actor, Writer",
   facts: "Born 1933 · died 2016 · first film 1966",
   span: "1966–2005",
-  soloHref: null,
   removeHref: "/",
   divider: false,
   onOpenPerson: () => {},
@@ -92,5 +91,10 @@ describe("LaneHeader", () => {
     expect(out.indexOf("data-lane-portrait")).toBeLessThan(out.indexOf('id="person-3460"'));
     expect(out).toContain("h-[75px] w-[50px]");
     expect(out).not.toContain("cqh");
+  });
+  it("uses a details button for the lane name, not a solo-page link", () => {
+    const out = html({ summary: [] });
+    expect(out).toMatch(/<h2[^>]*><button[^>]*>Gene Wilder<\/button><\/h2>/);
+    expect(out).not.toContain("href=");
   });
 });
