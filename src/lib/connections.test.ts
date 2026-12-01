@@ -4,7 +4,6 @@ import {
   GROUP_SLOT,
   PAIR_SLOTS,
   connectionKey,
-  connectionLegend,
   connectionSlot,
   pairIndex,
   slotColor,
@@ -74,50 +73,6 @@ describe("slotColor", () => {
     expect(slotColor(99)).toBe(slotColor(GROUP_SLOT));
     expect(slotColor(-3)).toBe("var(--conn-1)");
     expect(new Set(Array.from({ length: CONNECTION_SLOTS }, (_, i) => slotColor(i))).size).toBe(CONNECTION_SLOTS);
-  });
-});
-
-describe("connectionLegend", () => {
-  const conn = (lanes: number[], laneCount: number) => ({ lanes, slot: connectionSlot(lanes, laneCount) });
-
-  it("has no legend for one or two lanes", () => {
-    expect(connectionLegend([conn([0, 1], 2)], 2)).toEqual([]);
-    expect(connectionLegend([], 1)).toEqual([]);
-  });
-
-  it("lists green first, then one chip per pair in use, in slot order, with counts", () => {
-    const legend = connectionLegend(
-      [conn([1, 2], 3), conn([0, 1, 2], 3), conn([0, 1], 3), conn([1, 2], 3), conn([0, 1, 2], 3), conn([0, 1, 2], 3)],
-      3,
-    );
-    expect(legend.map((entry) => [entry.key, entry.lanes, entry.count])).toEqual([
-      ["all", null, 3],
-      ["slot-0", [0, 1], 1],
-      ["slot-2", [1, 2], 2],
-    ]);
-    expect(legend[0].slot).toBeNull();
-  });
-
-  it("leaves out colours with nothing on screen", () => {
-    const legend = connectionLegend([conn([0, 2], 3)], 3);
-    expect(legend.map((entry) => entry.key)).toEqual(["slot-1"]);
-  });
-
-  it("keeps the colour of a pair when the others come and go (the minor toggle)", () => {
-    const with_ = connectionLegend([conn([0, 1], 3), conn([1, 2], 3)], 3);
-    const without = connectionLegend([conn([1, 2], 3)], 3);
-    expect(without[0].slot).toBe(with_[1].slot);
-    expect(without[0].key).toBe(with_[1].key);
-  });
-
-  it("names no lanes for the group slot of four lanes", () => {
-    const [entry] = connectionLegend([conn([0, 1, 3], 4)], 4);
-    expect(entry).toMatchObject({ slot: GROUP_SLOT, lanes: null, count: 1 });
-  });
-
-  it("is deterministic", () => {
-    const connectors = [conn([2, 3], 4), conn([0, 1], 4), conn([0, 1, 2, 3], 4)];
-    expect(connectionLegend(connectors, 4)).toEqual(connectionLegend([...connectors].reverse(), 4));
   });
 });
 

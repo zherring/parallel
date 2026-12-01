@@ -236,7 +236,7 @@ function DeckLift({ film, x, top, ring }: { film: Film; x: number; top: number; 
     <div
       aria-hidden
       data-deck-lift={film.id}
-      className="pointer-events-none absolute z-[18] overflow-hidden rounded-[4px] bg-surface motion-safe:transition-transform"
+      className="pointer-events-none absolute z-[18] overflow-hidden rounded-[4px] bg-surface"
       style={{
         left: x - CARD_WIDTH / 2,
         top,

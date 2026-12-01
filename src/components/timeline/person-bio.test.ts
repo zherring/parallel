@@ -62,24 +62,15 @@ describe("PersonBio", () => {
     expect(html.match(/<button/g)).toHaveLength(1);
   });
 
-  it("still omits an empty teaser", () => {
+  it("never generates an unused lane teaser", () => {
     expect(renderToStaticMarkup(createElement(PersonBio, { person, onOpen }))).toBe("");
-  });
-
-  it("gives a person with a biography a teaser and a More button, in the lane header and in the people column", () => {
-    for (const flow of [false, true]) {
-      const html = renderToStaticMarkup(createElement(PersonBio, { person: withBiography, onOpen, flow }));
-      expect(html).toContain("Jack Lemmon was an American actor.");
-      expect(html).toContain("More<span");
-      expect(html).toContain('aria-haspopup="dialog"');
-    }
+    expect(renderToStaticMarkup(createElement(PersonBio, { person: withBiography, onOpen }))).toBe("");
   });
 
   it("is only a trigger: one button per variant and no dialog markup of its own", () => {
     const variants = [
       { person: withBiography, nameTrigger: true },
-      { person: withBiography },
-      { person: withBiography, flow: true },
+      { person: withBiography, moreTrigger: true },
     ];
     for (const props of variants) {
       const html = renderToStaticMarkup(createElement(PersonBio, { onOpen, ...props }));

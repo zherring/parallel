@@ -102,8 +102,6 @@ interface MinimapBarProps {
   brush?: MinimapBrush;
   /** The bar is at the bottom of a screen-high panel (the flat Timeline's): always the pinned look, with its border and shadow, whatever the page does. */
   pinned?: boolean;
-  /** Rendered at the left end of the bar's row, before the track (the lane avatars). */
-  leading?: ReactNode;
   /** Rendered at the right end of the bar's row (the zoom controls). */
   children?: ReactNode;
 }
@@ -134,7 +132,6 @@ export function MinimapBar({
   filmTicks,
   brush: brushProp,
   pinned = false,
-  leading,
   children,
 }: MinimapBarProps) {
   // Parked (see MINIMAP_BRUSH_ENABLED): with no brush the bar is the plain scrollbar it was before the brush.
@@ -562,7 +559,6 @@ export function MinimapBar({
           pinned || stuck ? "border-t border-border shadow-[0_-8px_10px_-8px_rgb(0_0_0/0.8)]" : "border-t border-transparent",
         )}
       >
-        {leading}
         <div className="relative min-w-0 flex-1">
           <div
             ref={trackRef}
