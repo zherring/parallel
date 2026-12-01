@@ -3,19 +3,26 @@ import { test, expect, collapseHero, openPeople, scrollState, timeline, viewLink
 // Activate the server-side fetch fixtures before any test navigates to a people page.
 test.beforeEach(async ({ next }) => { void next; });
 
-/** A pair's lanes are deck lanes, one poster high each (`DECK_LANE_HEIGHT`): the track has nothing to scroll up or down, however many films pile up. */
+/** A pair's deck lanes share the viewport, with one poster row each and no unnecessary vertical scroll. */
 async function expectNoVerticalScroll(track: ReturnType<typeof timeline>) {
   await expect.poll(async () => (await scrollState(track)).max).toBe(0);
   const heights = await track.locator("section").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().height));
-  expect(heights).toEqual([144, 144]);
+  expect(heights).toHaveLength(2);
+    expect(heights[0]).toBeGreaterThanOrEqual(176);
+  expect(heights[0]).toBeCloseTo(heights[1], 1);
+  const gap = await track.evaluate((element) => {
+    const axis = element.querySelector("[data-axis]")!.getBoundingClientRect();
+    return element.getBoundingClientRect().bottom - axis.bottom;
+  });
+  expect(Math.abs(gap)).toBeLessThanOrEqual(1);
 }
 
-test("a pair's lanes are one poster high: the track does not scroll up or down, even in a short viewport", async ({ page }) => {
+test("a pair's lanes fill the screen without scrolling up or down, even in a short viewport", async ({ page }) => {
   await openPeople(page);
   await expectNoVerticalScroll(timeline(page));
 });
 
-test("a linked period, the first visit from the Table, and a manual zoom leave the lanes one poster high", async ({ page }) => {
+test("a linked period, the first visit from the Table, and a manual zoom keep the lanes fitted to the screen", async ({ page }) => {
   await openPeople(page, "?from=2000&to=2019");
   await expectNoVerticalScroll(timeline(page));
   await page.goto(`${PEOPLE_PATH}?view=table`);
@@ -71,9 +78,9 @@ test("dragging empty track pans, while labels, film targets and custom controls 
 test("the Timeline is the whole screen under the bar, edge to edge: no box, no border, and the minimap pinned to the bottom of the viewport", async ({ page }) => {
   await openPeople(page);
   const track = timeline(page);
-  // No people column, no card over the corner: the scroller starts at the screen's own left edge, and its start inset is the lane headers' width (224px on a desktop).
+  // The narrower stacked labels use 176px on a desktop, leaving more room for films.
   await expect(page.getByRole("complementary", { name: "People", exact: true })).toHaveCount(0);
-  await expect.poll(async () => (await scrollState(track)).inset).toBe(224);
+  await expect.poll(async () => (await scrollState(track)).inset).toBe(176);
   const viewport = page.viewportSize()!;
   const box = (await track.boundingBox())!;
   expect(box.x).toBe(0);

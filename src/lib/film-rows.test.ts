@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { filmsToCsv } from "@/lib/csv";
 import { personRows, sharedRows } from "@/lib/film-rows";
 import { DEFAULT_SORT, sortFilms, type MetricsById, type SortState } from "@/lib/films-table";
-import { sharedFilms } from "@/lib/shared";
+import { sharedFilms, sharedFilmsPairwise } from "@/lib/shared";
 import type { Credit, Film, FilmMetrics, PersonTimeline } from "@/lib/types";
 
 const TODAY = "2026-10-27";
@@ -149,5 +149,66 @@ describe("a solo list in the table", () => {
       .slice(1)
       .map((row) => row.split(",")[0]);
     expect(titles).toEqual(["Next Indy", "Raiders of the Lost Ark", "Star Wars"]);
+  });
+});
+
+describe("Table collaboration selections", () => {
+  const pitt = timeline(1, "Brad Pitt", [
+    film(20, "Fight Club", "1999-10-15", [actor]),
+    film(21, "Hollywood", "2019-07-26", [actor]),
+    film(22, "All Three", "2020-01-01", [actor]),
+    film(23, "Announced", "2030-01-01", [actor]),
+    film(24, "A Cameo", "2000-01-01", [cameo]),
+    film(25, "Pitt Alone", "2001-01-01", [actor]),
+  ]);
+  const tarantino = timeline(2, "Quentin Tarantino", [
+    film(21, "Hollywood", "2019-07-26", [director]),
+    film(22, "All Three", "2020-01-01", [writer]),
+  ]);
+  const fincher = timeline(3, "David Fincher", [
+    film(20, "Fight Club", "1999-10-15", [director]),
+    film(22, "All Three", "2020-01-01", [director]),
+    film(23, "Announced", "2030-01-01", [director]),
+    film(24, "A Cameo", "2000-01-01", [director]),
+  ]);
+  const timelines = [pitt, tarantino, fincher];
+  const people = timelines.map(({ person }) => person);
+  const all = () => sharedRows(sharedFilms(timelines, { includeMinor: false, today: TODAY }), people);
+  const pairRows = (b: number, includeMinor = false) => {
+    const pair = sharedFilmsPairwise(timelines, { includeMinor, today: TODAY }).find((pair) => pair.a === 1 && pair.b === b)!;
+    return sharedRows(pair.films, people);
+  };
+
+  it("All 3 means only the all-person intersection; pair selections include their shared film", () => {
+    expect(all().map((row) => row.id)).toEqual([22]);
+    expect(pairRows(2).map((row) => row.id)).toEqual([21, 22]);
+    expect(pairRows(3).map((row) => row.id)).toEqual([20, 22]);
+  });
+
+  it("lists a three-way film once, merging each person's credits without inventing credits for the other rows", () => {
+    expect(pairRows(3)[0].credits.map((line) => line.personId)).toEqual([1, 3]);
+    expect(pairRows(2)[0].credits.map((line) => line.personId)).toEqual([1, 2]);
+    expect(all()[0].credits).toEqual([
+      { personId: 1, name: "Brad Pitt", roles: "Actor" },
+      { personId: 2, name: "Quentin Tarantino", roles: "Writer" },
+      { personId: 3, name: "David Fincher", roles: "Director" },
+    ]);
+    expect(all()).toHaveLength(1);
+  });
+
+  it("respects minor-credit filtering and never adds solo or unreleased films", () => {
+    expect(pairRows(3, true).map((row) => row.id)).toEqual([20, 24, 22]);
+    expect(sharedRows([], people)).toEqual([]);
+  });
+
+  it("does not mutate the pairs and exports only the selected collaboration", () => {
+    const pairs = sharedFilmsPairwise(timelines, { includeMinor: false, today: TODAY });
+    const before = JSON.stringify(pairs);
+    const result = sharedRows(pairs.find((pair) => pair.a === 1 && pair.b === 3)!.films, people);
+    expect(JSON.stringify(pairs)).toBe(before);
+    const csv = filmsToCsv(result);
+    expect(csv.match(/All Three/g)).toHaveLength(1);
+    expect(csv).toContain("Brad Pitt: Actor; David Fincher: Director");
+    expect(csv).not.toContain("Hollywood");
   });
 });

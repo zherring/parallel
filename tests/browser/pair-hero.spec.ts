@@ -1,6 +1,6 @@
 import type { Locator, Page } from "next/experimental/testmode/playwright";
 import { FILM_COUNT, HEADLINE, NAMES, PAIR, expect, test } from "./almodovar";
-import { bar, collapseHero, heroBody, heroState, quotesLink, scene, scrollView, switcher, viewLink } from "./fixtures";
+import { bar, collapseHero, heroBody, heroState, quotesLink, scene, switcher, viewLink } from "./fixtures";
 import { getHeroNote } from "../../src/lib/pair-hero-note";
 import { CARD_RADIUS_RATIO, portraitPersonHexes } from "../../src/lib/portrait-cuts";
 import { CARD_WIDTH, OPENING_BUFFER } from "../../src/lib/timeline-layout";
@@ -12,9 +12,8 @@ const FIRST_COLLABORATION_ID = 100;
 const rgbOf = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
 
 /**
- * The pair hero at the top of every view of a `/p/` page: the names joined with ×, a line of roles and the film count, a portrait each, a note (the pair's first
- * quote here), and a chip for each film. It is open on arrival, collapses into the compact bar once the view's main scroller has moved 48px from where it landed, and then stays collapsed
- * (it unfurls only once: another view, or a reload, opens it again).
+ * The Films banner: the names joined with ×, a line of roles and the film count, a portrait each, a note (the pair's first
+ * quote here), and a chip for each film. It collapses after scrolling. Timeline, Table and Quotes always open compact.
  * The pair is Almodóvar and Cruz, who have Quotes, with a dozen films together (`almodovar.ts`).
  */
 
@@ -26,6 +25,7 @@ test.beforeEach(async ({ next }) => {
 type ViewName = "timeline" | "table" | "focus";
 const VIEWS: Record<ViewName, string> = { timeline: "?view=timeline", table: "?view=table", focus: "?view=depth" };
 const ALL_VIEWS = Object.keys(VIEWS) as ViewName[];
+const EXPANDED_VIEWS = ["focus"] as const;
 
 /** The pair's first quote, as the page works it out on the server: what the hero shows. */
 const NOTE = getHeroNote([309, 955]);
@@ -45,13 +45,13 @@ const WORD: Record<ViewName, string> = { timeline: "Timeline", table: "Table", f
 /** The control's current segment, found without looking at whether it is shown (a phone's bar hides the control: its sheet has it). */
 const currentSegment = (page: Page) => bar(page).locator('nav[aria-label="Views"] a[aria-current="page"]');
 
-/** Opens a view of the pair, live, with its hero open and every view where it opens (Films and the Timeline on the first collaboration, the Table and the Quotes at the top). */
+/** Opens a live view: only Films starts with the banner expanded. */
 async function openView(page: Page, view: ViewName) {
   await page.goto(`${PAIR}${VIEWS[view]}`);
   if (view === "focus") await expect(scene(page)).toBeVisible();
   else await expect(currentSegment(page)).toHaveText(WORD[view]);
   await hydrated(page);
-  await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
+  await expect(bar(page)).toHaveAttribute("data-hero", view === "focus" ? "expanded" : "collapsed");
   // One frame for the landing to be read.
   await frames(page, 3);
 }
@@ -117,7 +117,7 @@ const intersects = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.widt
 test.describe("at 1440px wide", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  for (const view of ALL_VIEWS) {
+  for (const view of EXPANDED_VIEWS) {
     test(`the hero is open on arrival on the ${view} view: the names, the roles line, a portrait each, the quote and the chips`, async ({ page }) => {
       await openView(page, view);
       expect(await heroState(page)).toBe("expanded");
@@ -172,27 +172,12 @@ test.describe("at 1440px wide", () => {
     });
   }
 
-  test("the hero is in the same place on every view: the home arrow, the names, the portraits and the chips", async ({ page }) => {
-    const measured = {} as Record<ViewName, { home: Box; title: Box; portraits: Box; chips: Box; gear: Box }>;
+  test("Table and Timeline have no banner; only Films has portraits and chips", async ({ page }) => {
     for (const view of ALL_VIEWS) {
       await openView(page, view);
-      measured[view] = {
-        home: await box(bar(page).getByRole("link", { name: "Back to Parallel home", exact: true })),
-        title: await box(title(page)),
-        portraits: await box(heroBody(page).locator("[data-hero-portrait]").first()),
-        chips: await box(chips(page).first()),
-        gear: await box(settingsGear(page)),
-      };
+      await expect(heroBody(page)).toHaveCount(view === "focus" ? 1 : 0);
+      if (view !== "focus") await expect(pill(page)).toBeVisible();
     }
-    for (const view of ["table", "focus"] as const) {
-      expect(measured[view].home, `home on ${view}`).toEqual(measured.timeline.home);
-      expect(measured[view].title, `title on ${view}`).toEqual(measured.timeline.title);
-      expect(measured[view].portraits, `portraits on ${view}`).toEqual(measured.timeline.portraits);
-      expect(measured[view].chips, `chips on ${view}`).toEqual(measured.timeline.chips);
-    }
-    // The gear is at the right edge on the flat views and left of the rail on Films, as on the compact bar.
-    expect(measured.table.gear).toEqual(measured.timeline.gear);
-    expect(measured.focus.gear.x).toBeLessThan(measured.timeline.gear.x);
   });
 
   test("Films and the Timeline open on the first collaboration (the Timeline at its bottom, too, where it scrolls down), the Table and the Quotes at the top of the page", async ({ page }) => {
@@ -211,7 +196,7 @@ test.describe("at 1440px wide", () => {
         }
         return { left: window.scrollX, top: window.scrollY, bottomGap: 0 };
       }, view);
-      // The pair's first film together is not either person's first film: both views are scrolled along to it, and the hero is still open (`openView`).
+      // The pair's first film together is not either person's first film: both tracks are scrolled along to it.
       if (view === "timeline") expect(start.left, `${view}: scrollLeft`).toBeGreaterThan(0);
       else expect(start.left, `${view}: scrollLeft`).toBe(0);
       // The Timeline leaves a buffer of one card's width left of the first collaboration's card, so a sliver of the films before it shows; the card is not flush with the screen's edge.
@@ -236,14 +221,13 @@ test.describe("at 1440px wide", () => {
 
   // ---- collapsing ----------------------------------------------------------------------------------------------------
 
-  for (const view of ALL_VIEWS) {
+  for (const view of EXPANDED_VIEWS) {
     test(`on the ${view} view the hero collapses once the scroller has moved 48px from where it landed, and stays collapsed when it comes back to it`, async ({ page }) => {
-      // (The Timeline of this pair is no wider than a wide screen, so it is shown on a narrower one, where it has room to scroll sideways.)
-      await page.setViewportSize({ width: view === "timeline" ? 900 : 1440, height: 600 });
+      await page.setViewportSize({ width: 1440, height: 600 });
       await openView(page, view);
       const landed = await landing(page, view);
       // Films and the Timeline land on the first collaboration, the Table and the Quotes at the top of the page.
-      if (view === "focus" || view === "timeline") expect(landed).toBeGreaterThan(0);
+      if (view === "focus") expect(landed).toBeGreaterThan(0);
       else expect(landed).toBe(0);
 
       // 48px either way counts. (The Timeline lands a card's width in from the start of this pair's short track, so there is more room to move towards the later years than back.)
@@ -267,30 +251,30 @@ test.describe("at 1440px wide", () => {
     });
   }
 
-  test("another view opens with the hero expanded, and so does a reload: collapsed on one view does not carry to the next", async ({ page }) => {
+  test("Table and Timeline stay compact after a round-trip and reload", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 600 });
     await openView(page, "timeline");
     await collapseHero(page);
-    // The Table is another view of the page (chosen in place, a plain click): it opens with its hero open, and collapses by its own scroller.
+    // Both flat views stay compact when chosen in place.
     await viewLink(page, "table").click();
     await expect(currentSegment(page)).toHaveText("Table");
-    await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
-    await expect(title(page)).toBeVisible();
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
     await collapseHero(page);
-    // And back to the Timeline, whose track is where it was left (at the end of its short track now): open again, and collapsed again by moving it back.
+    // Back to Timeline: no masthead to unfurl, even after a reload.
     await viewLink(page, "timeline").click();
     await expect(currentSegment(page)).toHaveText("Timeline");
-    await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
-    await frames(page, 3);
-    await scrollView(page, -120);
     await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
-    // A reload opens the page with the hero open.
     await page.reload();
     await hydrated(page);
-    await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
+    await viewLink(page, "table").click();
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
   });
 
-  test("a Timeline with nothing to scroll collapses the hero on a press on it, or a wheel over the band, since no scroll can", async ({ page }) => {
+  test("a Timeline with nothing to scroll already has the compact header, before any press or wheel", async ({ page }) => {
     // At 1440px the pair's whole career is on the screen: the track has no room to scroll in either direction.
     await openView(page, "timeline");
     const room = await page.evaluate(() => {
@@ -298,15 +282,16 @@ test.describe("at 1440px wide", () => {
       return { x: track.scrollWidth - track.clientWidth, y: track.scrollHeight - track.clientHeight };
     });
     expect(room).toEqual({ x: 0, y: 0 });
-    // Scrolling it does nothing, and the hero stays open...
+    await expect(pill(page)).toBeVisible();
+    await expect(heroBody(page)).toHaveCount(0);
+    // Scrolling it does nothing, and the header remains compact.
     await page.evaluate(() => {
       const track = [...document.querySelectorAll<HTMLElement>('[aria-label^="Film timeline. Scroll sideways"]')].find((element) => element.getClientRects().length > 0)!;
       track.scrollLeft += 200;
       track.scrollTop += 200;
     });
     await frames(page, 3);
-    expect(await heroState(page)).toBe("expanded");
-    // ...a press on the track collapses it.
+    expect(await heroState(page)).toBe("collapsed");
     await page.mouse.click(720, 700);
     await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
 
@@ -330,28 +315,19 @@ test.describe("at 1440px wide", () => {
     }
   });
 
-  test("the body of the hero eases away on the Timeline and Films, and its chips and portraits can no longer be reached; on the Table it scrolls with the page", async ({ page }) => {
-    for (const view of ["timeline", "focus"] as const) {
-      await openView(page, view);
-      await collapseHero(page);
-      // Shut: not shown, and out of the Tab order (inert).
-      await expect(chips(page).first()).toBeHidden();
-      expect(await heroBody(page).evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
-    }
-    await openView(page, "table");
-    const before = await box(chips(page).first());
+  test("the body eases away on Films, while Table has no masthead", async ({ page }) => {
+    await openView(page, "focus");
     await collapseHero(page);
-    // Still there, still its own size, only moved up with the page.
-    const after = await box(chips(page).first());
-    expect(after.width).toBe(before.width);
-    expect(after.y).toBeLessThan(before.y);
-    expect(await heroBody(page).evaluate((element) => element.closest("[inert]") !== null)).toBe(false);
+    await expect(chips(page).first()).toBeHidden();
+    expect(await heroBody(page).evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
+    await openView(page, "table");
+    await expect(heroBody(page)).toHaveCount(0);
   });
 
   // ---- the chips --------------------------------------------------------------------------------------------------------
 
   test("+N more opens the rest of the chips inline, in release order, and focus goes to the first one it added", async ({ page }) => {
-    await openView(page, "table");
+    await openView(page, "focus");
     await moreChip(page).click();
     await expect(chips(page)).toHaveCount(FILM_COUNT);
     await expect(moreChip(page)).toHaveCount(0);
@@ -385,41 +361,26 @@ test.describe("at 1440px wide", () => {
     await expect.poll(() => scene(page).evaluate((element) => element.scrollTop)).not.toBe(before);
   });
 
-  test("a chip on the Timeline centres the film's card in the track and focuses it", async ({ page }) => {
+  test("Timeline exposes its film cards directly, without a masthead or film chips", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     // On a screen narrower than the pair's career, so that the track has room to scroll and can put a film in the middle.
     await page.setViewportSize({ width: 900, height: 600 });
     await openView(page, "timeline");
-    await moreChip(page).click();
-    await chipOf(page, 7).click();
+    await expect(heroBody(page)).toHaveCount(0);
+    await expect(chips(page)).toHaveCount(0);
     const card = page.locator('[aria-label^="Film timeline. Scroll sideways"] [data-film="106"]').first();
+    await card.focus();
     await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
     await expect(card).toBeFocused();
-    await expect
-      .poll(async () => {
-        const rect = await box(card);
-        // The middle of the visible track: the screen (900px) less the lane headers on its left.
-        const laneHead = await page.locator('[aria-label^="Film timeline. Scroll sideways"] [data-axis] > div').first().evaluate((corner) => (corner as HTMLElement).offsetWidth);
-        return Math.abs(rect.x + rect.width / 2 - (laneHead + (900 - laneHead) / 2));
-      })
-      .toBeLessThan(60);
   });
 
-  test("a chip on the Table scrolls the film's row into view and lights it for a moment", async ({ page }) => {
+  test("Table opens directly on its film rows without banner chips", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 600 });
     await openView(page, "table");
-    await moreChip(page).click();
-    await chipOf(page, 8).click();
-    const row = page.locator('tr[data-film-row="107"]');
-    await expect(row).toHaveAttribute("data-flash", "");
-    await expect.poll(async () => {
-      const rect = await box(row);
-      return rect.y >= 62 && rect.y + rect.height <= 600;
-    }).toBe(true);
+    await expect(heroBody(page)).toHaveCount(0);
+    await expect(page.locator('tr[data-film-row="100"]')).toBeVisible();
     await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
-    // The light goes out by itself.
-    await expect(row).not.toHaveAttribute("data-flash", "", { timeout: 5000 });
   });
 
   test("Quotes keeps pairing and navigation but omits the expanded masthead and its film chips", async ({ page }) => {
@@ -430,12 +391,12 @@ test.describe("at 1440px wide", () => {
     await expect(title(page)).toBeHidden();
     await expect(heroBody(page)).toHaveCount(0);
     await switcher(page).getByRole("link", { name: "Table", exact: true }).click();
-    await expect(heroBody(page)).toBeVisible();
-    await expect(chips(page).first()).toBeVisible();
+    await expect(heroBody(page)).toHaveCount(0);
+    await expect(chips(page)).toHaveCount(0);
   });
 
   test("film chips keep their compact hairline-pill shape", async ({ page }) => {
-    await openView(page, "table");
+    await openView(page, "focus");
     const look = await page.evaluate(() => {
       const read = (element: Element) => {
         const css = getComputedStyle(element);
@@ -450,7 +411,7 @@ test.describe("at 1440px wide", () => {
 
   // ---- the names and the portraits ---------------------------------------------------------------------------------------
 
-  for (const view of ALL_VIEWS) {
+  for (const view of EXPANDED_VIEWS) {
     test(`on the ${view} view a name and a portrait open the biography, as they do everywhere else`, async ({ page }) => {
       await openView(page, view);
       const bio = page.getByRole("dialog", { name: NAMES[0], exact: true });
@@ -471,8 +432,8 @@ test.describe("at 1440px wide", () => {
     });
   }
 
-  test("the featured quote's attribution opens that quote in the Quotes, from the Timeline and from Films", async ({ page }) => {
-    await openView(page, "timeline");
+  test("the featured quote's attribution opens that quote in Quotes from Films", async ({ page }) => {
+    await openView(page, "focus");
     await heroBody(page).getByRole("link", { name: `${NOTE.speaker} on ${NOTE.about}`, exact: true }).click();
     await expect(quotesLink(page)).toHaveAttribute("aria-current", "page");
     expect(new URL(page.url()).searchParams.get("quote")).toBe(NOTE.id);
@@ -486,7 +447,7 @@ test.describe("at 1440px wide", () => {
   });
 
   test("Tab reaches the names while the hero is open and the pill once it has collapsed, never both", async ({ page }) => {
-    await openView(page, "table");
+    await openView(page, "focus");
     await expect(title(page).getByRole("button", { name: NAMES[0], exact: true })).toBeVisible();
     expect(await bar(page).locator("[data-people-pill]").evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
     await collapseHero(page);
@@ -497,17 +458,17 @@ test.describe("at 1440px wide", () => {
   // ---- the people pill belongs to the collapsed bar ------------------------------------------------------------------------
 
   for (const view of ALL_VIEWS) {
-    test(`on the ${view} view the people pill is not on the screen while the hero is open, and is in the bar and opens once it has collapsed`, async ({ page }) => {
+    test(`on the ${view} view the compact header's people pill opens the people search`, async ({ page }) => {
       await openView(page, view);
-      expect(await heroState(page)).toBe("expanded");
-      // Open hero: no pill (nor its heads), out of the Tab order, and the names are where it will be.
-      await expect(pill(page)).toBeHidden();
-      await expect(bar(page).locator("[data-pill-head]").first()).toBeHidden();
-      expect(await bar(page).locator("[data-people-pill]").evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
-      await expect(title(page)).toBeVisible();
-
-      // Collapsed: it is in the bar, and a press opens it on its field to add a person and a row for each of the two.
-      await collapseHero(page);
+      if (view === "focus") {
+        expect(await heroState(page)).toBe("expanded");
+        // Open hero: the pill is hidden and inert until the masthead collapses.
+        await expect(pill(page)).toBeHidden();
+        await expect(bar(page).locator("[data-pill-head]").first()).toBeHidden();
+        expect(await bar(page).locator("[data-people-pill]").evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
+        await expect(title(page)).toBeVisible();
+        await collapseHero(page);
+      }
       await expect(pill(page)).toBeVisible();
       await expect(title(page)).toBeHidden();
       await pill(page).click();
@@ -610,7 +571,7 @@ test.describe("at 1440px wide", () => {
 test.describe("at 390px wide", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  for (const view of ALL_VIEWS) {
+  for (const view of EXPANDED_VIEWS) {
     test(`on the ${view} view the hero has upright overlapping portraits, readable text beside them, and film tags underneath`, async ({ page }) => {
       await openView(page, view);
       await expect(title(page)).toBeVisible();
@@ -676,17 +637,16 @@ test.describe("at 390px wide", () => {
   });
 
   for (const view of ALL_VIEWS) {
-    test(`on the ${view} view the people pill is not on the screen while the hero is open, and is in the bar and opens once it has collapsed`, async ({ page }) => {
+    test(`on the ${view} view the compact header's people pill opens the people search`, async ({ page }) => {
       await openView(page, view);
-      expect(await heroState(page)).toBe("expanded");
-      // Open hero: no pill (nor its heads), out of the Tab order, and the names are where it will be.
-      await expect(pill(page)).toBeHidden();
-      await expect(bar(page).locator("[data-pill-head]").first()).toBeHidden();
-      expect(await bar(page).locator("[data-people-pill]").evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
-      await expect(title(page)).toBeVisible();
-
-      // Collapsed: it is in the bar, and a press opens it on its field to add a person and a row for each of the two.
-      await collapseHero(page);
+      if (view === "focus") {
+        expect(await heroState(page)).toBe("expanded");
+        await expect(pill(page)).toBeHidden();
+        await expect(bar(page).locator("[data-pill-head]").first()).toBeHidden();
+        expect(await bar(page).locator("[data-people-pill]").evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
+        await expect(title(page)).toBeVisible();
+        await collapseHero(page);
+      }
       await expect(pill(page)).toBeVisible();
       await expect(title(page)).toBeHidden();
       await pill(page).tap();
@@ -702,7 +662,7 @@ test.describe("at 390px wide", () => {
   }
 
   test("+N more on a phone opens every film inline in release order, and focus goes to the first chip it added, whatever the count on the line was", async ({ page }) => {
-    await openView(page, "table");
+    await openView(page, "focus");
     const before = (await chipLine(page)).chips;
     await moreChip(page).tap();
     await expect(chips(page)).toHaveCount(FILM_COUNT);

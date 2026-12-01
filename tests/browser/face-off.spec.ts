@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { FACE_OFF, PITT_AND_FINCHER, expect, test } from "./face-off";
-import { PIXEL, timeline } from "./fixtures";
+import { PIXEL, bar, heroBody, timeline, viewLink } from "./fixtures";
+import { DECK_LANE_HEIGHT, QUIET_CARD_WIDTH, QUIET_POSTER_HEIGHT } from "../../src/lib/timeline-layout";
 
-/** A deck lane's height (`DECK_LANE_HEIGHT`): a poster, the room over it and the line under it. */
-const LANE = 144;
+/** A deck lane's minimum height (`DECK_LANE_HEIGHT`); extra room is shared equally by the lanes. */
+const LANE = DECK_LANE_HEIGHT;
 
 /** Posters: a flat colour per film (so a screenshot shows which poster is over which), or the 1x1 pixel. */
 async function posters(page: Page) {
@@ -25,6 +26,20 @@ const shot = async (page: Page, name: string) => {
 const laneNames = (page: Page) => timeline(page).locator("section h2").allTextContents();
 const laneHeights = (page: Page) => timeline(page).locator("section").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().height));
 
+async function expectFittedLanes(page: Page, count: number) {
+  await expect.poll(async () => {
+    const axis = (await timeline(page).locator("[data-axis]").boundingBox())!;
+     const minimap = (await page.locator("[data-minimap-bar]").boundingBox())!;
+    return Math.abs(axis.y + axis.height - minimap.y);
+  }).toBeLessThanOrEqual(1);
+  const heights = await laneHeights(page);
+  expect(heights).toHaveLength(count);
+  for (const height of heights) {
+    expect(height).toBeGreaterThanOrEqual(LANE);
+    expect(height).toBeCloseTo(heights[0], 1);
+  }
+}
+
 test.describe("face-off", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   // Asking for `next` is what puts the fixture's TMDB answers in front of the server.
@@ -37,15 +52,14 @@ test.describe("face-off", () => {
     await page.goto(`${FACE_OFF}?view=timeline`);
     // The address names Pitt first; the films put him between the two directors.
     expect(await laneNames(page)).toEqual(["Quentin Tarantino", "Brad Pitt", "David Fincher"]);
-    // Every lane is one poster high, whatever number of films it holds.
-    expect(await laneHeights(page)).toEqual([LANE, LANE, LANE]);
+    await expectFittedLanes(page, 3);
 
-    // Each side says what it made with the hub, and the hub what it made with each side.
+    // Every lane lists each collaboration, including the two directors' one film with each other.
     const summaries = timeline(page).locator("[data-lane-summary]");
-    await expect(summaries.nth(0)).toHaveText("4 films with Pitt · 1993–2026");
-    await expect(summaries.nth(1)).toContainText("4 films with Tarantino · 1993–2026");
-    await expect(summaries.nth(1)).toContainText("4 films with Fincher · 1995–2026");
-    await expect(summaries.nth(2)).toHaveText("4 films with Pitt · 1995–2026");
+    await expect(summaries.nth(0).locator("li")).toHaveText(["4 films with Pitt", "1 film with Fincher"]);
+    await expect(summaries.nth(1).locator("li")).toHaveText(["4 films with Tarantino", "4 films with Fincher"]);
+    await expect(summaries.nth(2).locator("li")).toHaveText(["1 film with Tarantino", "4 films with Pitt"]);
+    await expect(summaries).not.toContainText(["1993", "1995", "2026"]);
 
     // Three films with each director alone, and one all three made; the hub's line carries the years of both collaborations.
     await expect(timeline(page).locator("[data-connector]")).toHaveCount(7);
@@ -70,11 +84,187 @@ test.describe("face-off", () => {
     await shot(page, "face-off-hover");
   });
 
-  test("a pair: two lanes of one fixed height", async ({ page }) => {
+  test("a pair: two equal lanes fill the available screen", async ({ page }) => {
     await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
     expect(await laneNames(page)).toEqual(["Brad Pitt", "David Fincher"]);
-    expect(await laneHeights(page)).toEqual([LANE, LANE]);
+    await expectFittedLanes(page, 2);
     await expect(timeline(page).locator("[data-era]")).toHaveCount(0);
     await shot(page, "pair-lanes");
   });
+
+  test("the stacked lane portrait opens the person's details and gets focus back when they close", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const portrait = timeline(page).getByRole("button", { name: "Details for Quentin Tarantino", exact: true });
+    await portrait.click();
+    const details = page.getByRole("dialog", { name: "Quentin Tarantino", exact: true });
+    await expect(details).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await expect(portrait).toBeFocused();
+  });
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 1440, height: 600 }]) {
+    test(`lanes fill the screen below the compact header, without connection pills, at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${FACE_OFF}?view=timeline`);
+      await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+      await expect(bar(page).getByRole("button", { name: /^People on this page/ })).toBeVisible();
+      await expect(heroBody(page)).toHaveCount(0);
+      await expect(page.locator("[data-hero-band]")).toHaveCount(0);
+
+      await expect(page.locator("#connection-legend")).toHaveCount(0);
+      await expect.poll(async () => {
+        const header = (await bar(page).boundingBox())!;
+        const first = (await timeline(page).locator("section").first().boundingBox())!;
+        return first.y - (header.y + header.height);
+      }).toBeGreaterThanOrEqual(0);
+      const header = (await bar(page).boundingBox())!;
+      const first = (await timeline(page).locator("section").first().boundingBox())!;
+      expect(first.y - (header.y + header.height)).toBeLessThanOrEqual(16);
+      await expectFittedLanes(page, 3);
+      for (const lane of await timeline(page).locator("section").all()) {
+        const section = (await lane.boundingBox())!;
+        const avatar = (await lane.locator("[data-lane-portrait]").boundingBox())!;
+        expect(avatar.y - section.y).toBeLessThanOrEqual(24);
+        expect(avatar.width).toBe(QUIET_CARD_WIDTH);
+        expect(avatar.height).toBe(QUIET_POSTER_HEIGHT);
+        const label = (await lane.locator("[data-lane-head] h2").boundingBox())!;
+        expect(avatar.y + avatar.height).toBeLessThan(label.y);
+        expect((await lane.locator("[data-lane-head]").boundingBox())!.width).toBe(viewport.width >= 640 ? 176 : 84);
+        await expect(lane.locator("[data-lane-portrait] [data-treated-portrait]")).toHaveCount(1);
+        // The portrait never shrinks; short screens scroll instead of letting labels overlap.
+        const summary = viewport.width >= 640 ? lane.locator("[data-lane-summary]") : lane.locator("[data-lane-head] p").last();
+        const summaryBox = (await summary.boundingBox())!;
+        expect(summaryBox.y + summaryBox.height).toBeLessThanOrEqual(section.y + section.height);
+        const id = await lane.locator("[data-lane-portrait]").getAttribute("data-lane-portrait");
+        const slot = id === "287" ? 1 : id === "138" ? 2 : 3;
+        await expect(lane.locator("[data-treated-frame]")).toHaveAttribute("style", new RegExp(`var\\(--person-${slot}\\)`));
+      }
+      await expect(page.getByRole("group", { name: "Jump to a person's lane", exact: true })).toHaveCount(0);
+      await shot(page, `face-off-compact-${viewport.width}x${viewport.height}`);
+    });
+  }
+
+  test("resizing shares the available height without scaling posters or leaving a gap above the minimap", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    for (const viewport of [{ width: 1440, height: 1100 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(viewport);
+      await expectFittedLanes(page, 3);
+      const poster = (await timeline(page).locator('li > button[data-film="319"]').first().boundingBox())!;
+      expect(poster.width).toBe(64);
+      expect(poster.height).toBe(96);
+    }
+  });
+
+  test("white nodes paint above same-day coloured nodes, and their mouse targets follow the same priority", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const nodes = timeline(page).locator("[data-lane-dots]");
+    await expect(nodes).toHaveCount(3);
+    for (const lane of await nodes.all()) {
+      await expect(lane.locator("circle").last()).toHaveAttribute("data-film-dot", "900001");
+      await expect(lane.locator("circle").last()).toHaveCSS("fill", "rgb(255, 255, 255)");
+    }
+    const node = timeline(page).locator('button[data-film="900001"][aria-hidden="true"]').first();
+    await node.scrollIntoViewIfNeeded();
+    await node.hover();
+    await expect(timeline(page).locator('[data-deck-lift="900001"]')).toHaveCount(3);
+    await shot(page, "face-off-white-nodes");
+  });
+
+  test("Timeline stays compact after a reload and a round-trip through Table", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await viewLink(page, "table").click();
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
+    await viewLink(page, "timeline").click();
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
+    await page.reload();
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(heroBody(page)).toHaveCount(0);
+  });
+
+  for (const width of [1440, 390]) {
+    test(`Table switches between the intersection and each pair without resetting its sort at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.route("**/api/film-metrics?*", async (route) => {
+        const ids = new URL(route.request().url()).searchParams.get("ids")!.split(",").map(Number);
+        await route.fulfill({ json: { results: Object.fromEntries(ids.map((id) => [id, {
+          voteAverage: id === 550 ? 9.1 : 7.2,
+          voteCount: 1000,
+          revenue: id === 16869 ? 500_000_000 : 50_000_000,
+          budget: 10_000_000,
+          releaseDate: "2000-01-01",
+          awards: null,
+        }])) } });
+      });
+      await page.goto(`${FACE_OFF}?view=table`);
+      const filters = page.getByRole("group", { name: "Filter collaborations", exact: true });
+      await expect(filters).toBeVisible();
+      await expect(filters.getByRole("button")).toHaveCount(3);
+      const all = filters.getByRole("button", { name: "All 3", exact: true });
+      const tarantino = filters.getByRole("button", { name: "Pitt & Tarantino", exact: true });
+      const fincher = filters.getByRole("button", { name: "Pitt & Fincher", exact: true });
+      await expect(all).toHaveAttribute("aria-pressed", "true");
+      const rows = page.locator("[data-film-row]").filter({ visible: true });
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toHaveAttribute("data-film-row", "900001");
+      await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+      await expect(heroBody(page)).toHaveCount(0);
+      await fincher.click();
+      await expect(rows).toHaveCount(4);
+      const fincherFilm = page.locator('[data-film-row="550"]').filter({ visible: true });
+      const tarantinoFilm = page.locator('[data-film-row="16869"]').filter({ visible: true });
+      await expect(fincherFilm).toContainText("Brad Pitt");
+      await expect(fincherFilm).toContainText("David Fincher");
+      await expect(fincherFilm).not.toContainText("Tarantino");
+      await expect(fincherFilm).toContainText("9.1");
+      await expect(page.locator('[data-film-row="900001"]').filter({ visible: true })).toHaveCount(1);
+      await expect(page.locator('[data-film-row="900010"]').filter({ visible: true })).toHaveCount(0);
+
+      await tarantino.click();
+      await expect(rows).toHaveCount(4);
+      await expect(tarantinoFilm).toContainText("Brad Pitt");
+      await expect(tarantinoFilm).toContainText("Quentin Tarantino");
+      await expect(tarantinoFilm).not.toContainText("Fincher");
+      await expect(tarantinoFilm).toContainText("$500M");
+      if (width >= 640) await page.getByRole("button", { name: "Box office", exact: true }).click();
+      else await page.getByRole("combobox", { name: "Sort by", exact: true }).selectOption("box-office");
+      await expect(rows.first()).toHaveAttribute("data-film-row", "16869");
+      if (width >= 640) await page.getByRole("button", { name: "Rating", exact: true }).click();
+      else await page.getByRole("combobox", { name: "Sort by", exact: true }).selectOption("rating");
+      await fincher.click();
+      await expect(rows.first()).toHaveAttribute("data-film-row", "550");
+      await tarantino.click();
+      await expect(tarantino).toHaveAttribute("aria-pressed", "true");
+      await expect(rows).toHaveCount(4);
+      await expect(page.locator('[data-film-row="550"]').filter({ visible: true })).toHaveCount(0);
+      await expect(page.locator('[data-film-row="900001"]').filter({ visible: true })).toHaveCount(1);
+      await fincher.click();
+      await expect(fincher).toHaveAttribute("aria-pressed", "true");
+      await expect(rows).toHaveCount(4);
+      // Changing the collaboration preserves the rating sort.
+      await expect(rows.first()).toHaveAttribute("data-film-row", "550");
+      await expect(page.locator('[data-film-row="16869"]').filter({ visible: true })).toHaveCount(0);
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Export List as CSV", exact: true }).click();
+      const download = await downloadPromise;
+      const csv = await (await import("node:fs/promises")).readFile((await download.path())!, "utf8");
+      expect(csv.trim().split("\r\n")).toHaveLength(5);
+      expect(csv.split("\r\n")[1]).toContain("Fight Club");
+      expect(csv).not.toContain("Inglourious Basterds");
+      await page.keyboard.press("Escape");
+      await all.click();
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toHaveAttribute("data-film-row", "900001");
+      await shot(page, `face-off-table-${width}`);
+    });
+  }
 });

@@ -123,9 +123,9 @@ export async function scrollView(page: Page, delta: number) {
   }, delta);
 }
 
-/** Moves the view's main scroller (120px unless told otherwise), past the 48px that collapses the hero, and waits for the hero to have collapsed into the compact bar. */
+/** Ensures the compact bar is shown, scrolling only when this view has an expanded masthead. Timeline is already compact. */
 export async function collapseHero(page: Page, by = 120) {
-  await scrollView(page, by);
+  if ((await heroState(page)) !== "collapsed") await scrollView(page, by);
   await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
 }
 

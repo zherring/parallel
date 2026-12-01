@@ -33,6 +33,8 @@ interface FilmsSectionProps {
   caption: string;
   /** The table's state (the sort, the metrics, the films in sorted order): the page holds it, so that the bar's Export writes the table's order. */
   table: FilmsTableModel;
+  /** Controls for the Table's film set, before its sortable columns (e.g. collaboration groups). */
+  tableControls?: ReactNode;
   /** Counts up each time the visitor chooses a view: the page is brought back to the section (see below). */
   revealTick: number;
   /** A short note over the panels ("Showing 1966–1981 · Show full career"); nothing when null. Its line is kept even then, so that a period chosen with the brush does not push the timeline down. */
@@ -41,6 +43,8 @@ interface FilmsSectionProps {
   empty: ReactNode;
   /** The Timeline panel: the lanes and the pinned bottom bar. */
   timeline: ReactNode;
+  /** Whether the all-person Timeline has no shared films; independent of the selected Table group. */
+  timelineEmpty?: boolean;
   onSelect: (id: number, trigger: HTMLElement) => void;
   /** The pair's quotes about each other, which add a Clippings tab; none (the default) for a page without any. */
   clippings?: VoicedClippings | null;
@@ -71,10 +75,12 @@ export function FilmsSection({
   rows,
   caption,
   table,
+  tableControls,
   revealTick,
   note,
   empty,
   timeline,
+  timelineEmpty = rows.length === 0,
   onSelect,
   clippings = null,
   critics = null,
@@ -122,7 +128,7 @@ export function FilmsSection({
           What the page says about the films, under the bar and over the track: the period it is showing ("Showing 1966–1981 · Show full career") and, for a pair
           that made none together, what to do. They take the pointer themselves, and the rest of the strip does not (the track under it is draggable).
         */}
-        {(note || rows.length === 0) && (
+        {(note || timelineEmpty) && (
           <div
             className="pointer-events-none absolute inset-x-0 z-[70] flex flex-col items-center gap-2 px-3"
             style={{ top: "calc(0.75rem + var(--bar-h) + 0.5rem)" }}
@@ -130,7 +136,7 @@ export function FilmsSection({
             {note && showsPeriodNote(view) && (
               <div className="pointer-events-auto rounded-full border border-border bg-canvas/90 px-3 py-1 text-sm text-body">{note}</div>
             )}
-            {rows.length === 0 && (
+            {timelineEmpty && (
               <p className="pointer-events-auto max-w-xl rounded-lg border border-border bg-canvas/90 px-3 py-2 text-sm text-body">{empty}</p>
             )}
           </div>
@@ -138,6 +144,7 @@ export function FilmsSection({
       </div>
 
       <div id={viewPanelId(headingId, "table")} hidden={hidden("table")} className={cn("mt-2", COLUMN)}>
+        {tableControls}
         {rows.length === 0 ? <p className="text-sm text-muted">There are no films to list.</p> : <FilmsTable caption={caption} table={table} onSelect={onSelect} />}
         {children}
       </div>

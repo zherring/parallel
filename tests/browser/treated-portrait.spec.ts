@@ -75,7 +75,7 @@ test.describe("a portrait whose photo cannot be loaded is the person's colour an
 
   test("in the pair hero, for people with no cut (a tear)", async ({ page }) => {
     await failPortraits(page);
-    await page.goto(`${UNCUT}?view=timeline`);
+    await page.goto(`${UNCUT}?view=depth`);
     const [first, second] = portraitPersonHexes([19303, 19302])!;
     for (const [id, hex] of [["19303", first], ["19302", second]]) {
       const portrait = heroPortrait(page, id);
@@ -95,7 +95,7 @@ test.describe("a portrait whose photo cannot be loaded is the person's colour an
 
   test("in the pair hero, for people with a cut", async ({ page }) => {
     await failPortraits(page);
-    await page.goto(`${CUT}?view=timeline`);
+    await page.goto(`${CUT}?view=depth`);
     for (const id of ["1032", "3661"]) {
       const portrait = heroPortrait(page, id);
       await expect(portrait).toHaveAttribute("data-treated-failed", "");
@@ -133,7 +133,7 @@ test.describe("a portrait with no cut is torn over the montage of the person's o
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("in the pair hero and the person panel, for people with no cut at all", async ({ page }) => {
-    await page.goto(`${UNCUT}?view=timeline`);
+    await page.goto(`${UNCUT}?view=depth`);
     for (const id of ["19303", "19302"]) {
       const portrait = heroPortrait(page, id);
       // A tear, not the flat colour: nine posters, the person's best-known films first.

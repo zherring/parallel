@@ -5,6 +5,7 @@ import {
   AXIS_HEIGHT,
   DECK_LANE_HEIGHT,
   DECK_LEVELS,
+  deckCardTop,
   deckFilms,
   deckLevels,
   stackDeckLanes,
@@ -1510,11 +1511,25 @@ describe("deck lanes", () => {
     expect(Math.min(...levels.values())).toBeGreaterThanOrEqual(1);
   });
 
-  it("stacks lanes of one fixed height, whatever number of films they hold", () => {
+  it("keeps one poster row as the minimum height, whatever number of films they hold", () => {
     expect(stackDeckLanes(3)).toEqual([
-      { top: 0, height: DECK_LANE_HEIGHT },
-      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT },
-      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT },
+      { top: 0, height: DECK_LANE_HEIGHT, lineY: 146 },
+      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: 146 },
+      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: 146 },
     ]);
+    expect(stackDeckLanes(3, 300)).toEqual(stackDeckLanes(3));
+  });
+
+  it("shares spare viewport space equally and centers each poster row without scaling it", () => {
+    const boxes = stackDeckLanes(3, 600);
+    expect(boxes).toEqual([
+      { top: 0, height: 200, lineY: 158 },
+      { top: 200, height: 200, lineY: 158 },
+      { top: 400, height: 200, lineY: 158 },
+    ]);
+    expect(totalHeight(boxes)).toBe(600);
+    expect(deckCardTop(200)).toBe(46);
+    expect(nodeY(boxes[1]) - boxes[1].top - deckCardTop(200)).toBe(POSTER_HEIGHT + LINE_TO_CARD);
+    expect(stackDeckLanes(0, 600)).toEqual([]);
   });
 });

@@ -10,7 +10,6 @@
  */
 
 import { isReleased } from "@/lib/released";
-import { yearSpan } from "@/lib/lanes";
 
 export interface FaceOffLane {
   person: { id: number };
@@ -77,8 +76,8 @@ export function faceOffOrder<L extends FaceOffLane>(lanes: readonly L[], face: F
   return ordered.every((lane) => lane !== undefined) ? (ordered as L[]) : [...lanes];
 }
 
-/** "3 films with Pitt · 1995–2008": what a side's lane header says of its collaboration with the hub. */
-export function togetherSummary(count: number, years: number[], name: string): string {
+/** A compact count and collaborator, without dates: the timeline already carries the years. */
+export function togetherSummary(count: number, name: string): string {
   if (count === 0) return `No films with ${name}`;
-  return `${count} ${count === 1 ? "film" : "films"} with ${name} · ${yearSpan(years)}`;
+  return `${count} ${count === 1 ? "film" : "films"} with ${name}`;
 }

@@ -11,7 +11,7 @@
 // The hero's posters are the (up to HERO_POSTER_COUNT) most-voted of those same shared films. Its timeline's dots
 // are the years of each person's own films (the person's list, released and non-minor, as the pair page's lanes show
 // it, less the films they share) and of the shared films themselves; its two caps are the first and last of all of them.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   EXAMPLE_PAIRINGS,
@@ -34,6 +34,9 @@ import type { PersonTimeline, SharedFilm } from "../src/lib/types";
 import { encodeYears } from "../src/lib/year-list";
 
 const OUTPUT = fileURLToPath(new URL("../src/lib/examples.generated.json", import.meta.url));
+/** Optional pairing keys refresh only those entries, leaving unrelated snapshots untouched. */
+const onlyKeys = new Set(process.argv.slice(2));
+const pairings = EXAMPLE_PAIRINGS.filter((pairing) => onlyKeys.size === 0 || onlyKeys.has(pairingKey(pairing)));
 /** TMDB asks clients to stay well under its rate limit; this keeps a run polite and quick. */
 const MAX_IN_FLIGHT = 8;
 /**
@@ -124,6 +127,9 @@ function checkListing(): string[] {
     const ids = pairing.people.map((p) => p.id);
 
     if (!genreIds.has(pairing.genre)) problems.push(`${label}: unknown genre "${pairing.genre}"`);
+    if (pairing.minimumSharedFilms !== undefined && (!Number.isInteger(pairing.minimumSharedFilms) || pairing.minimumSharedFilms < 1 || pairing.minimumSharedFilms > MIN_SHARED_FILMS)) {
+      problems.push(`${label}: minimumSharedFilms must be an integer from 1 to ${MIN_SHARED_FILMS}`);
+    }
     if (ids.length < 2 || ids.length > MAX_PEOPLE) {
       problems.push(`${label}: needs 2 to ${MAX_PEOPLE} people, has ${ids.length}`);
     }
@@ -142,16 +148,19 @@ async function main(): Promise<void> {
     return fail(["TMDB_READ_ACCESS_TOKEN is not set. Add it to .env (see the README)."]);
   }
   const listingProblems = checkListing();
+  for (const key of onlyKeys) {
+    if (!pairings.some((pairing) => pairingKey(pairing) === key)) listingProblems.push(`Unknown pairing key: ${key}`);
+  }
   if (listingProblems.length > 0) return fail(listingProblems);
 
   limitFetch();
 
   const names = new Map<number, string>();
-  for (const pairing of EXAMPLE_PAIRINGS) {
+  for (const pairing of pairings) {
     for (const person of pairing.people) names.set(person.id, person.name);
   }
   const ids = [...names.keys()];
-  console.log(`Checking ${EXAMPLE_PAIRINGS.length} pairings (${ids.length} people) against TMDB...`);
+  console.log(`Checking ${pairings.length} pairings (${ids.length} people) against TMDB...`);
 
   const settled = await mapLimited(ids, PEOPLE_IN_FLIGHT, (id) => getPersonMovieCredits(id));
   const timelines = new Map<number, PersonTimeline>();
@@ -172,13 +181,13 @@ async function main(): Promise<void> {
     }
   }
 
-  const generated: GeneratedExamples = {};
+  const generated: GeneratedExamples = onlyKeys.size > 0 ? JSON.parse(readFileSync(OUTPUT, "utf8")) : {};
   const rows: { genre: string; pair: string; sharedCount: number; posters: string }[] = [];
   const genreLabels = new Map<string, string>(GENRES.map((genre) => [genre.id, genre.label]));
 
   // One date for every pairing, so a film that comes out today is in all of them or none.
   const today = todayIso();
-  for (const pairing of EXAMPLE_PAIRINGS) {
+  for (const pairing of pairings) {
     const label = `[${pairing.genre}] ${joinNames(pairing.people.map((p) => p.name))}`;
     const loaded = pairing.people.map((p) => timelines.get(p.id));
     if (!loaded.every((t): t is PersonTimeline => t !== undefined)) continue; // reported above
@@ -200,15 +209,17 @@ async function main(): Promise<void> {
 
     const shared = sharedFilms(loaded as PersonTimeline[], { includeMinor: false, today });
     const sharedCount = shared.length;
-    if (sharedCount < MIN_SHARED_FILMS) {
-      problems.push(`${label}: shares ${sharedCount} film(s), needs at least ${MIN_SHARED_FILMS}`);
+    const minimum = pairing.minimumSharedFilms ?? MIN_SHARED_FILMS;
+    if (sharedCount < minimum) {
+      problems.push(`${label}: shares ${sharedCount} film(s), needs at least ${minimum}`);
       ok = false;
     }
 
     const posters = topPosters(shared, loaded as PersonTimeline[], HERO_POSTER_COUNT);
-    if (posters.length < HERO_POSTER_MIN) {
+    const posterMinimum = Math.min(minimum, HERO_POSTER_MIN);
+    if (posters.length < posterMinimum) {
       problems.push(
-        `${label}: only ${posters.length} shared film(s) have a poster, needs at least ${HERO_POSTER_MIN}`,
+        `${label}: only ${posters.length} shared film(s) have a poster, needs at least ${posterMinimum}`,
       );
       ok = false;
     }

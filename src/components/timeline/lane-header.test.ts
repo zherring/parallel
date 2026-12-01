@@ -63,4 +63,34 @@ describe("LaneHeader", () => {
     expect(header).toBeLessThan(out.indexOf("data-lane-head-pin"));
     expect(out).toMatch(/data-lane-head="true"[^>]*border-b/);
   });
+
+  it("gives deck lanes a simple name and summary hierarchy without repeated controls, role teasers or clipped text", () => {
+    const out = html({ bio: false, summary: [{ text: "13 films · 1966–2005" }] });
+    expect(out).toContain('id="person-3460"');
+    expect(out).toContain("13 films · 1966–2005");
+    expect(out).toContain("data-lane-summary");
+    expect(out).not.toContain('aria-label="Remove Gene Wilder"');
+    expect(out).not.toContain("line-clamp");
+    expect(out).not.toContain("truncate");
+    expect(out).not.toContain("data-person-bio");
+    expect(out).not.toContain(">Actor, Writer</p>");
+  });
+
+  it("stacks a treated portrait above the full name, outlined in the person's original slot color", () => {
+    const out = html({
+      person: { ...person, profilePath: "/gene.png" },
+      bio: false,
+      summary: [{ text: "13 films · 1966–2005" }],
+      slot: 2,
+      posters: ["/film.png"],
+    });
+    expect(out).toContain('data-lane-portrait="3460"');
+    expect(out).toContain('aria-label="Details for Gene Wilder"');
+    expect(out).toContain("data-treated-portrait");
+    expect(out).toContain("var(--person-3)");
+    expect(out).toContain("/film.png");
+    expect(out.indexOf("data-lane-portrait")).toBeLessThan(out.indexOf('id="person-3460"'));
+    expect(out).toContain("h-[75px] w-[50px]");
+    expect(out).not.toContain("cqh");
+  });
 });

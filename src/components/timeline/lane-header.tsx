@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { TreatedPortrait } from "@/components/treated-portrait";
 import { tmdbImage } from "@/lib/images";
 import { initials } from "@/lib/person-labels";
+import { personColor } from "@/lib/person-colors";
 import type { PersonSummary } from "@/lib/types";
 import type { OpenPerson } from "@/lib/side-panel";
 import { PersonBio } from "./person-bio";
@@ -36,10 +38,14 @@ interface LaneHeaderProps {
    */
   bio?: boolean;
   /**
-   * A deck lane's header (see `deckFilms`): the lane is one poster high, so the header is the person, their roles on one line and `summary`, with no
-   * facts line and less room above. Each `summary` line may carry the colour of what it is about (a face-off's collaboration, in its side's colour).
+   * A deck lane's label: a treated portrait above the full name, followed by film count/years or collaboration summaries. Roles and removal controls stay in
+   * the top people control, not repeated here. Each summary line may carry its collaboration's colour and wraps rather than truncating.
    */
   summary?: readonly { text: string; color?: string }[];
+  /** The person's original URL slot, not their reordered/visible lane index. */
+  slot?: number;
+  /** Their own best-known posters for the treated portrait's montage. */
+  posters?: readonly string[];
 }
 
 function Avatar({ person }: { person: PersonSummary }) {
@@ -76,6 +82,8 @@ export function LaneHeader({
   pinTop,
   bio = true,
   summary,
+  slot = 0,
+  posters,
 }: LaneHeaderProps) {
   const compact = summary !== undefined;
   const details = [roles, facts].filter(Boolean).join(". ");
@@ -88,24 +96,44 @@ export function LaneHeader({
     >
       {/* Everything the header says is one block that stays under the page bar while the track scrolls down (see `pinTop`); the header itself is the lane's height, and draws its borders. */}
       <div data-lane-head-pin className={`sticky flex flex-col px-1.5 sm:px-3 ${compact ? "pt-5 sm:pt-3" : "pt-7 sm:pt-4"} ${pinTop === undefined ? "h-full" : ""}`} style={{ top: pinTop }}>
-        <Link
-          href={removeHref}
-          prefetch={false}
-          aria-label={`Remove ${person.name}`}
-          title={`Remove ${person.name}`}
-          className="absolute right-0.5 top-0.5 inline-flex size-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-strong sm:right-1.5 sm:top-1.5"
-        >
-          <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
-        </Link>
+        {!compact && (
+          <Link
+            href={removeHref}
+            prefetch={false}
+            aria-label={`Remove ${person.name}`}
+            title={`Remove ${person.name}`}
+            className="absolute right-0.5 top-0.5 inline-flex size-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-strong sm:right-1.5 sm:top-1.5"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+            </svg>
+          </Link>
+        )}
 
-        <div className="flex shrink-0 flex-col items-center gap-1.5 text-center sm:flex-row sm:items-start sm:gap-3 sm:text-left">
-          <Avatar person={person} />
-          <div className="min-w-0 sm:pr-5">
+        <div className={`flex shrink-0 flex-col items-center text-center sm:items-start sm:text-left ${compact ? "gap-2" : "gap-1.5 sm:flex-row sm:gap-3"}`}>
+          {compact ? (
+            <button
+              type="button"
+              data-lane-portrait={person.id}
+              aria-label={`Details for ${person.name}`}
+              onClick={(event) => onOpenPerson(person.id, event.currentTarget)}
+              className="mb-0.5 inline-flex cursor-pointer rounded-sm"
+            >
+              <TreatedPortrait
+                personId={person.id}
+                name={person.name}
+                profilePath={person.profilePath}
+                slot={slot}
+                ringColor={personColor(slot)}
+                filmPosters={posters}
+                className="h-[75px] w-[50px] text-sm"
+              />
+            </button>
+          ) : <Avatar person={person} />}
+          <div className={`min-w-0 ${compact ? "w-full" : "sm:pr-5"}`}>
             <h2
               id={`person-${person.id}`}
-              className="break-words text-[11px] font-semibold leading-tight text-strong sm:text-base"
+              className={`break-words text-[11px] font-semibold leading-tight text-strong ${compact ? "sm:text-[15px]" : "sm:text-base"}`}
             >
               {soloHref ? (
                 <Link href={soloHref} prefetch={false} className="hover:underline">
@@ -115,21 +143,21 @@ export function LaneHeader({
                 person.name
               )}
             </h2>
-            {roles && <p className={`mt-0.5 hidden text-xs leading-snug text-body ${compact ? "sm:line-clamp-1" : "sm:line-clamp-2"}`}>{roles}</p>}
+            {roles && !compact && <p className="mt-0.5 hidden text-xs leading-snug text-body sm:line-clamp-2">{roles}</p>}
+            {compact && summary.length > 0 && (
+              <ul data-lane-summary className="m-0 mt-1.5 hidden list-none space-y-1 p-0 text-xs leading-[1.3] text-muted sm:block">
+                {summary.map((line) => (
+                  <li key={line.text} className="flex items-start gap-1.5">
+                    {line.color && <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full" style={{ backgroundColor: line.color }} />}
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
         {facts && !compact && <p className="mt-2 hidden shrink-0 text-xs leading-snug text-muted sm:block">{facts}</p>}
-        {compact && summary.length > 0 && (
-          <ul data-lane-summary className="m-0 mt-2 hidden shrink-0 list-none space-y-0.5 p-0 text-xs leading-snug text-muted sm:block">
-            {summary.map((line) => (
-              <li key={line.text} className="flex items-baseline gap-1.5">
-                {line.color && <span aria-hidden className="size-2 shrink-0 translate-y-[-1px] rounded-full" style={{ backgroundColor: line.color }} />}
-                <span className="truncate">{line.text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
         {span && <p className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted sm:hidden">{span}</p>}
 
         {bio && <PersonBio person={person} onOpen={onOpenPerson} />}

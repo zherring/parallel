@@ -51,9 +51,9 @@ describe("faceOffOrder", () => {
 });
 
 describe("togetherSummary", () => {
-  it("counts the films and names their years", () => {
-    expect(togetherSummary(3, [1995, 1999, 2008], "Pitt")).toBe("3 films with Pitt · 1995–2008");
-    expect(togetherSummary(1, [2019], "Pitt")).toBe("1 film with Pitt · 2019");
-    expect(togetherSummary(0, [], "Pitt")).toBe("No films with Pitt");
+  it("counts films with each collaborator without repeating the dates", () => {
+    expect(togetherSummary(3, "Pitt")).toBe("3 films with Pitt");
+    expect(togetherSummary(1, "Pitt")).toBe("1 film with Pitt");
+    expect(togetherSummary(0, "Pitt")).toBe("No films with Pitt");
   });
 });

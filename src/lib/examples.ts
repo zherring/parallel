@@ -26,6 +26,8 @@ export type TabId = typeof FEATURED_TAB.id | GenreId;
 
 export interface ExamplePairing {
   genre: GenreId;
+  /** A new collaboration may have only one film; established pairings still require three. */
+  minimumSharedFilms?: number;
   /** Names must match TMDB exactly so the slug is already canonical (no redirect on click). */
   people: { id: number; name: string }[];
   /**
@@ -384,6 +386,15 @@ export const EXAMPLE_PAIRINGS: readonly ExamplePairing[] = [
   },
 
   // Crime & Thriller
+  {
+    genre: "crime-thriller",
+    minimumSharedFilms: 1,
+    people: [
+      { id: 138, name: "Quentin Tarantino" },
+      { id: 7467, name: "David Fincher" },
+    ],
+    blurb: "Writer and director: The Further Mis-Adventures of Cliff Booth.",
+  },
   {
     genre: "crime-thriller",
     people: [
@@ -798,6 +809,16 @@ export const EXAMPLE_PAIRINGS: readonly ExamplePairing[] = [
   },
 
   // Action & Western
+  {
+    genre: "action-western",
+    minimumSharedFilms: 1,
+    people: [
+      { id: 138, name: "Quentin Tarantino" },
+      { id: 287, name: "Brad Pitt" },
+      { id: 7467, name: "David Fincher" },
+    ],
+    blurb: "Pitt’s collaborations with Tarantino and Fincher meet in The Further Mis-Adventures of Cliff Booth.",
+  },
   {
     genre: "action-western",
     people: [

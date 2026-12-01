@@ -24,6 +24,7 @@ const WITH_FINCHER: Row[] = [
 const ALL_THREE: Row[] = [[900001, "The Adventures of Cliff Booth", "2026-01-15", 900]];
 
 const PITT_OWN: Row[] = [
+  [900010, "Pitt's same-day film", "2026-01-15", 10],
   [1541, "Thelma & Louise", "1991-05-24", 3500],
   [293, "A River Runs Through It", "1992-10-09", 1200],
   [628, "Interview with the Vampire", "1994-11-11", 6000],
@@ -57,6 +58,7 @@ const PITT_OWN: Row[] = [
   [911430, "F1", "2025-06-27", 3000],
 ];
 const TARANTINO_OWN: Row[] = [
+  [900011, "Tarantino's same-day film", "2026-01-15", 10],
   [500, "Reservoir Dogs", "1992-10-23", 15000],
   [680, "Pulp Fiction", "1994-10-14", 28000],
   [241, "Natural Born Killers", "1994-08-26", 3400],
@@ -70,6 +72,7 @@ const TARANTINO_OWN: Row[] = [
   [273248, "The Hateful Eight", "2015-12-25", 14500],
 ];
 const FINCHER_OWN: Row[] = [
+  [900012, "Fincher's same-day film", "2026-01-15", 10],
   [8077, "Alien 3", "1992-05-22", 5800],
   [2649, "The Game", "1997-09-12", 7000],
   [4547, "Panic Room", "2002-03-29", 4800],
@@ -100,7 +103,7 @@ export const test = base.extend({
       const person = match ? PEOPLE[match[1]] : undefined;
       if (match && person) {
         if (match[2]) return Response.json(person.credits);
-        return Response.json({ id: Number(match[1]), name: person.name, profile_path: null, known_for_department: person.department, biography: "A biography." });
+        return Response.json({ id: Number(match[1]), name: person.name, profile_path: `/face-off-person-${match[1]}.png`, known_for_department: person.department, biography: "A biography." });
       }
       if (url.pathname === "/3/discover/movie") return Response.json({ total_pages: 1, results: [] });
       return "abort";

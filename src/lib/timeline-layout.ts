@@ -471,6 +471,8 @@ export function lineYInLane(height: number): number {
 export interface LaneBox {
   top: number;
   height: number;
+  /** Baseline within the lane, when its poster row is centered in spare viewport space rather than bottom-aligned. */
+  lineY?: number;
 }
 
 /** The height of the track of a frame in a post with `rows` rows of cards: its one lane and the year axis, at full size (the frame scales it down when it has less room). */
@@ -496,7 +498,7 @@ export function stackLanes(rowCounts: number[]): LaneBox[] {
 
 /** y of the line (every node's centre) of the lane in `box`, from the top of the first lane. */
 export function nodeY(box: LaneBox): number {
-  return box.top + lineYInLane(box.height);
+  return box.top + (box.lineY ?? lineYInLane(box.height));
 }
 
 export function totalHeight(boxes: LaneBox[]): number {
@@ -506,16 +508,20 @@ export function totalHeight(boxes: LaneBox[]): number {
 
 // ---- Deck lanes ------------------------------------------------------------
 //
-// A deck lane is a swim lane of one fixed height: every film has a poster, at the x of its release, in the lane's one
+// A deck lane is a swim lane with one poster row: every film has a poster, at the x of its release, in the lane's one
 // row, and posters that are closer than a card's width overlap like a hand of cards, the best-known on top. Nothing is
-// packed into further rows and nothing is left as a bare node, so a lane is never taller than a poster, and a page of
-// several people is a few lanes high, not an endless stack. A deck card has no caption (captions would overlap too): the
+// packed into further rows and nothing is left as a bare node. Lanes share spare viewport height equally, with a minimum
+// tall enough for one poster. A deck card has no caption (captions would overlap too): the
 // film is named by its hover card, and its node on the lane's line is the precise way to reach a film buried in the deck.
 
-/** Height of a deck lane: one row of posters over the line, with no caption. */
-export const DECK_LANE_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
-/** y of the top edge of a deck card's box (as tall as a full poster; a quiet poster stands on its bottom), from the top of its lane. */
-export const DECK_CARD_TOP = LANE_PAD_TOP;
+/** The natural height of a poster row, independent of its taller person label. */
+const DECK_POSTER_ROW_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
+/** Enough room for a full quiet-poster-sized portrait, name and two compact collaboration bullets. */
+export const DECK_LANE_HEIGHT = Math.max(DECK_POSTER_ROW_HEIGHT, 176);
+/** Center the poster row and its baseline within the lane's share of the screen; never scale the poster itself. */
+export function deckCardTop(height: number): number {
+  return LANE_PAD_TOP + (height - DECK_POSTER_ROW_HEIGHT) / 2;
+}
 /** Stacking levels the posters of unconnected films share, under the connector lines (see `deckLevels`). */
 export const DECK_LEVELS = 14;
 
@@ -541,9 +547,11 @@ export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number
   return levels;
 }
 
-/** `count` deck lanes stacked top to bottom, from y = 0. */
-export function stackDeckLanes(count: number): LaneBox[] {
-  return Array.from({ length: count }, (_, index) => ({ top: index * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT }));
+/** `count` deck lanes share the available height, never smaller than one poster row; short screens scroll instead. */
+export function stackDeckLanes(count: number, availableHeight = 0): LaneBox[] {
+  const height = Math.max(DECK_LANE_HEIGHT, availableHeight / Math.max(1, count));
+  const lineY = deckCardTop(height) + POSTER_HEIGHT + LINE_TO_CARD;
+  return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }
 
 // ---- Connectors ------------------------------------------------------------

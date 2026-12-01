@@ -55,11 +55,6 @@ interface FilmCardProps {
   /** The same film is hovered or focused (in this or another lane). */
   emphasized: boolean;
   /**
-   * The legend is pointing at another kind of connection: a lit or "some" card drops its outline and reads as a plain
-   * poster, at full size and brightness. It never applies to a quiet card, which the legend leaves alone.
-   */
-  dimmed: boolean;
-  /**
    * The film is outside the period a link or the brush chose (see `Period`): the whole card fades and loses its colour,
    * so a shared film (green outline and glow) is as faint as any other. Hovering, focusing or opening it brings it back.
    */
@@ -101,7 +96,6 @@ function FilmCardImpl(props: FilmCardProps) {
     laneIndex,
     upcoming,
     emphasized,
-    dimmed,
     outside = false,
     selected,
     deck,
@@ -119,11 +113,11 @@ function FilmCardImpl(props: FilmCardProps) {
   // On a pair's page (its palette), a film of one person has no ring or glow (its dots carry the colour), and a film made
   // together a plain white ring instead of the green one and its glow.
   const palette = usePersonPalette() !== null;
-  const tinted = !palette && tone === "plain" && tint !== null && !dimmed;
+  const tinted = !palette && tone === "plain" && tint !== null;
   const boxShadow =
     tinted && !emphasized
       ? `0 0 0 2px ${tint.color}, 0 0 22px ${tint.glow}`
-      : tone === "some" && accent && !emphasized && !dimmed
+      : tone === "some" && accent && !emphasized
         ? `0 0 0 1.5px ${accent}`
         : undefined;
 
@@ -172,7 +166,7 @@ function FilmCardImpl(props: FilmCardProps) {
             className={cn(
               "relative block overflow-hidden rounded-[4px] transition-shadow duration-150 motion-reduce:transition-none",
               quiet ? "bg-canvas" : "bg-surface",
-              tone === "lit" && !dimmed && (palette ? "shadow-[0_0_0_2px_#fff]" : emphasized ? "shadow-[0_0_0_2px_var(--lit),0_0_32px_6px_var(--lit-glow)]" : "shadow-lit"),
+              tone === "lit" && (palette ? "shadow-[0_0_0_2px_#fff]" : emphasized ? "shadow-[0_0_0_2px_var(--lit),0_0_32px_6px_var(--lit-glow)]" : "shadow-lit"),
               tone !== "lit" && emphasized && "ring-2 ring-strong/80",
               selected && "outline outline-2 outline-offset-2 outline-strong",
             )}

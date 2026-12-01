@@ -60,6 +60,8 @@ function accessibleName({ title, year, roles, note }: FilmNodeProps): string {
 function FilmNodeImpl(props: FilmNodeProps) {
   const { id, title, year, x, lineY, hitWidth, tone, laneIndex, decorative, tabbable, selected, describedBy, onSelect } = props;
   const style = { left: x - hitWidth / 2, top: lineY - NODE_HIT_HEIGHT / 2, width: hitWidth, height: NODE_HIT_HEIGHT };
+  // Match the SVG's paint priority so a visible shared node is also the film a click or hover reaches.
+  const nodeClass = cn("absolute", tone === "lit" ? "z-[12]" : tone === "some" ? "z-[11]" : "z-10");
   const button = (
     <button
       type="button"
@@ -97,11 +99,11 @@ function FilmNodeImpl(props: FilmNodeProps) {
 
   // Decorative nodes stay out of the lane's list: they are not items of it.
   return decorative ? (
-    <div aria-hidden className="absolute z-10" style={style}>
+    <div aria-hidden className={nodeClass} style={style}>
       {button}
     </div>
   ) : (
-    <li className="absolute z-10" style={style}>
+    <li className={nodeClass} style={style}>
       {button}
     </li>
   );
