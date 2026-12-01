@@ -42,7 +42,7 @@ const rowFilm = ({ id, title, year, releaseDate, posterPath }: TableFilm): Table
 export function sharedRows(shared: readonly SharedFilm[], people: readonly PersonRef[]): TableRow[] {
   return shared.map((film) => ({
     ...rowFilm(film),
-    credits: people.filter((person) => (film.byPerson[person.id]?.length ?? 0) > 0).map((person) => ({
+    credits: people.map((person) => ({
       personId: person.id,
       name: person.name,
       roles: roleSummary(film.byPerson[person.id] ?? []),

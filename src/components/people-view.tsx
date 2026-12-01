@@ -25,7 +25,7 @@ import { toggleHidden } from "@/lib/combined-track";
 import { collaborationGroups, selectedCollaborationGroup } from "@/lib/collaboration-groups";
 import type { PairCritics } from "@/lib/critics";
 import { pageViewHref } from "@/lib/depth-url";
-import { faceOff, faceOffOrder } from "@/lib/face-off";
+import { faceOff, faceOffOrder, sharedPair } from "@/lib/face-off";
 import { effectiveTrackMode } from "@/lib/film-prefs";
 import { personRows, sharedRows } from "@/lib/film-rows";
 import { TABLE_GROUP_PARAM, carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
@@ -159,10 +159,11 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     url.searchParams.set(TABLE_GROUP_PARAM, key ?? "all");
     window.history.replaceState(null, "", url);
   }, []);
+  const tablePeople = useMemo(() => selectedGroup ? people.filter((person) => selectedGroup.personIds.includes(person.id)) : people, [people, selectedGroup]);
   const tableRows = useMemo(() => {
-    const pair = selectedGroup ? pairwiseNow.find(({ a, b }) => a === selectedGroup.personIds[0] && b === selectedGroup.personIds[1]) : undefined;
-    return pair ? sharedRows(pair.films, people) : rows;
-  }, [pairwiseNow, people, rows, selectedGroup]);
+    const pair = selectedGroup ? sharedPair(collaborations, ...selectedGroup.personIds) : undefined;
+    return pair ? sharedRows(pair.films, tablePeople) : rows;
+  }, [collaborations, tablePeople, rows, selectedGroup]);
   const table = useFilmsTable(tableRows, today);
 
   // Combined: the people whose eye is on.
@@ -249,8 +250,8 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   );
 
   const exportList = useMemo(
-    () => ({ films: table.rows, today, names: people.map((person) => person.name) }),
-    [table.rows, today, people],
+    () => ({ films: table.rows, today, names: tablePeople.map((person) => person.name) }),
+    [table.rows, today, tablePeople],
   );
 
   // The note over the panels: it says what the page is showing and takes the period away. Its line is kept (see `FilmsSection`),
@@ -334,7 +335,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
         {multi ? (
           <Together
             people={people}
-            tablePeople={selectedGroup ? people.filter((person) => selectedGroup.personIds.includes(person.id)) : people}
+            tablePeople={tablePeople}
             timelineEmpty={people.length > 2 ? groups.length === 0 && rows.length === 0 : rows.length === 0}
             rows={tableRows}
             table={table}

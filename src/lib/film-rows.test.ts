@@ -176,7 +176,7 @@ describe("Table collaboration selections", () => {
   const all = () => sharedRows(sharedFilms(timelines, { includeMinor: false, today: TODAY }), people);
   const pairRows = (b: number, includeMinor = false) => {
     const pair = sharedFilmsPairwise(timelines, { includeMinor, today: TODAY }).find((pair) => pair.a === 1 && pair.b === b)!;
-    return sharedRows(pair.films, people);
+    return sharedRows(pair.films, people.filter((person) => person.id === pair.a || person.id === pair.b));
   };
 
   it("All 3 means only the all-person intersection; pair selections include their shared film", () => {
@@ -204,7 +204,7 @@ describe("Table collaboration selections", () => {
   it("does not mutate the pairs and exports only the selected collaboration", () => {
     const pairs = sharedFilmsPairwise(timelines, { includeMinor: false, today: TODAY });
     const before = JSON.stringify(pairs);
-    const result = sharedRows(pairs.find((pair) => pair.a === 1 && pair.b === 3)!.films, people);
+    const result = sharedRows(pairs.find((pair) => pair.a === 1 && pair.b === 3)!.films, people.filter((person) => person.id === 1 || person.id === 3));
     expect(JSON.stringify(pairs)).toBe(before);
     const csv = filmsToCsv(result);
     expect(csv.match(/All Three/g)).toHaveLength(1);

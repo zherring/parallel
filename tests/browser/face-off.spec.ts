@@ -256,6 +256,7 @@ test.describe("face-off", () => {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("button", { name: "Export List as CSV", exact: true }).click();
       const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBe("brad-pitt-david-fincher-shared-films.csv");
       const csv = await (await import("node:fs/promises")).readFile((await download.path())!, "utf8");
       expect(csv.trim().split("\r\n")).toHaveLength(5);
       expect(csv.split("\r\n")[1]).toContain("Fight Club");
