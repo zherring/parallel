@@ -22,13 +22,13 @@ import { cardFilms } from "@/lib/card-films";
 import type { PairClippings } from "@/lib/clippings";
 import { voiceClippings } from "@/lib/clippings-view";
 import { toggleHidden } from "@/lib/combined-track";
-import { collaborationGroups } from "@/lib/collaboration-groups";
+import { collaborationGroups, selectedCollaborationGroup } from "@/lib/collaboration-groups";
 import type { PairCritics } from "@/lib/critics";
 import { pageViewHref } from "@/lib/depth-url";
 import { faceOff, faceOffOrder } from "@/lib/face-off";
 import { effectiveTrackMode } from "@/lib/film-prefs";
 import { personRows, sharedRows } from "@/lib/film-rows";
-import { carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
+import { TABLE_GROUP_PARAM, carryView, hasClippingsTab, quoteIdsOf, showingMessage, type PageView } from "@/lib/films-view";
 import { laneSummary } from "@/lib/lanes";
 import type { HeroNote } from "@/lib/pair-hero";
 import { periodLabel, resolvePeriod, spanOfYears } from "@/lib/period";
@@ -153,8 +153,12 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   );
 
   const groups = useMemo(() => collaborationGroups(lanes, collaborations), [lanes, collaborations]);
-  const [chosenGroup, setChosenGroup] = useState<string | null>(null);
-  const selectedGroup = groups.find((group) => group.key === chosenGroup) ?? null;
+  const selectedGroup = selectedCollaborationGroup(groups, rows.length, new URLSearchParams(search).get(TABLE_GROUP_PARAM));
+  const setChosenGroup = useCallback((key: string | null) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set(TABLE_GROUP_PARAM, key ?? "all");
+    window.history.replaceState(null, "", url);
+  }, []);
   const tableRows = useMemo(() => {
     const pair = selectedGroup ? pairwiseNow.find(({ a, b }) => a === selectedGroup.personIds[0] && b === selectedGroup.personIds[1]) : undefined;
     return pair ? sharedRows(pair.films, people) : rows;
@@ -186,7 +190,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       timelineRef.current?.rememberCenter();
       setHiddenIds((prev) => toggleHidden(prev, personId, people.map((p) => p.id)));
     },
-    [people],
+    [people, setHiddenIds],
   );
   // Filtering can change the axis; keep the year in the middle before updating either view.
   const handleIncludeMinorChange = useCallback((next: boolean) => {
@@ -200,12 +204,12 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   const handleSelect = useCallback((id: number, trigger?: HTMLElement) => {
     rememberOpener(trigger ?? null);
     setPanel(openFilm(id));
-  }, []);
+  }, [setPanel]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);
     setPanel(openPerson(id));
-  }, []);
+  }, [setPanel]);
 
   // The names in the Clippings tab, the hero and the people pill's rows open the same person panel, with the same roles.
   const personPanel: PersonPanelAccess = useMemo(
@@ -217,7 +221,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   );
 
   // The shell hands focus back to the opener itself (see SidePanel); this only closes.
-  const handleClose = useCallback(() => setPanel(null), []);
+  const handleClose = useCallback(() => setPanel(null), [setPanel]);
 
   // The years of the films a shared link is about (the ones its preview card shows): the Share menu's Period
   // choices, and what the page's own `?from=&to=` is resolved against, so the server and the browser agree.
@@ -241,7 +245,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       setRevealTick((tick) => tick + 1);
       setView(next);
     },
-    [view, setView],
+    [view, setView, setRevealTick],
   );
 
   const exportList = useMemo(
@@ -331,7 +335,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
           <Together
             people={people}
             tablePeople={selectedGroup ? people.filter((person) => selectedGroup.personIds.includes(person.id)) : people}
-            timelineEmpty={rows.length === 0}
+            timelineEmpty={people.length > 2 ? groups.length === 0 && rows.length === 0 : rows.length === 0}
             rows={tableRows}
             table={table}
             revealTick={revealTick}

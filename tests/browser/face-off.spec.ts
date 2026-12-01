@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { FACE_OFF, PITT_AND_FINCHER, expect, test } from "./face-off";
+import { FACE_OFF, NO_INTERSECTION, PITT_AND_FINCHER, expect, test } from "./face-off";
 import { PIXEL, bar, heroBody, timeline, viewLink } from "./fixtures";
 import { DECK_LANE_HEIGHT, QUIET_CARD_WIDTH, QUIET_POSTER_HEIGHT } from "../../src/lib/timeline-layout";
 
@@ -208,9 +208,9 @@ test.describe("face-off", () => {
       const filters = page.getByRole("group", { name: "Filter collaborations", exact: true });
       await expect(filters).toBeVisible();
       await expect(filters.getByRole("button")).toHaveCount(3);
-      const all = filters.getByRole("button", { name: "All 3", exact: true });
-      const tarantino = filters.getByRole("button", { name: "Pitt & Tarantino", exact: true });
-      const fincher = filters.getByRole("button", { name: "Pitt & Fincher", exact: true });
+      const all = filters.getByRole("button", { name: "All 3 1 film", exact: true });
+      const tarantino = filters.getByRole("button", { name: "Pitt & Tarantino 4 films", exact: true });
+      const fincher = filters.getByRole("button", { name: "Pitt & Fincher 4 films", exact: true });
       await expect(all).toHaveAttribute("aria-pressed", "true");
       const rows = page.locator("[data-film-row]").filter({ visible: true });
       await expect(rows).toHaveCount(1);
@@ -261,10 +261,42 @@ test.describe("face-off", () => {
       expect(csv.split("\r\n")[1]).toContain("Fight Club");
       expect(csv).not.toContain("Inglourious Basterds");
       await page.keyboard.press("Escape");
+      await expect(page).toHaveURL(/group=287%2B7467/);
+      await page.reload();
+      await expect(fincher).toHaveAttribute("aria-pressed", "true");
+      await expect(rows.first()).toHaveAttribute("data-film-row", "550");
       await all.click();
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toHaveAttribute("data-film-row", "900001");
       await shot(page, `face-off-table-${width}`);
     });
   }
+});
+
+test.describe("face-off without an all-person film", () => {
+  test.use({ allThree: false });
+  test.beforeEach(async ({ next, page }) => {
+    void next;
+    await posters(page);
+  });
+
+  test("Timeline shows the real collaborations; Table defaults to a pair but explicit All stays empty across reloads", async ({ page }) => {
+    await page.goto(`${NO_INTERSECTION}?view=timeline`);
+    await expect(timeline(page).locator("[data-connector]")).toHaveCount(6);
+    await expect(page.getByText(/No films together found/)).toHaveCount(0);
+    await viewLink(page, "table").click();
+    const filters = page.getByRole("group", { name: "Filter collaborations", exact: true });
+    await expect(filters.getByRole("button", { name: "Pitt & Tarantino 3 films", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const rows = page.locator("[data-film-row]").filter({ visible: true });
+    await expect(rows).toHaveCount(3);
+    const all = filters.getByRole("button", { name: "All 3 0 films", exact: true });
+    await all.click();
+    await expect(rows).toHaveCount(0);
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await expect(rows).toHaveCount(0);
+    await viewLink(page, "timeline").click();
+    await expect(page.getByText(/No films together found/).filter({ visible: true })).toHaveCount(0);
+  });
 });

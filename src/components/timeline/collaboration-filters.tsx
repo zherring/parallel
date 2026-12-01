@@ -16,7 +16,6 @@ export function CollaborationFilters({ peopleCount, allCount, groups, selected, 
         <button
           key={key ?? "all"}
           type="button"
-          aria-label={label}
           aria-pressed={selected === key}
           title={`${count} ${count === 1 ? "film" : "films"}`}
           onClick={() => onChange(key)}
@@ -25,7 +24,7 @@ export function CollaborationFilters({ peopleCount, allCount, groups, selected, 
             selected === key ? "border-strong text-strong" : "border-transparent text-muted hover:border-muted hover:text-strong",
           )}
         >
-          {label}<span aria-hidden className="text-xs tabular-nums text-muted">{count}</span>
+          {label}{" "}<span className="text-xs tabular-nums text-muted">{count}<span className="sr-only"> {count === 1 ? "film" : "films"}</span></span>
         </button>
       ))}
     </div>

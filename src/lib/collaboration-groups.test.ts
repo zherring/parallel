@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collaborationGroups } from "@/lib/collaboration-groups";
+import { collaborationGroups, selectedCollaborationGroup } from "@/lib/collaboration-groups";
 import type { PairShared } from "@/lib/shared";
 
 const film = (id: number) => ({ id, title: `Film ${id}`, releaseDate: "2000-01-01", year: 2000, posterPath: null, byPerson: {} });
@@ -20,5 +20,22 @@ describe("collaborationGroups", () => {
     expect(collaborationGroups(lanes, [pair(1, 2, [1]), pair(1, 3, []), pair(2, 3, [])])).toEqual([
       { key: "1+2", label: "Lana Wachowski & Lilly Wachowski", personIds: [1, 2], count: 1 },
     ]);
+  });
+});
+
+describe("selectedCollaborationGroup", () => {
+  const groups = collaborationGroups([lane(1, "Brad Pitt", []), lane(2, "Quentin Tarantino", []), lane(3, "David Fincher", [])], [pair(1, 2, [1]), pair(1, 3, [2])]);
+
+  it("defaults to the intersection when it has films, otherwise the first non-empty pair", () => {
+    expect(selectedCollaborationGroup(groups, 1, null)).toBeNull();
+    expect(selectedCollaborationGroup(groups, 0, null)).toBe(groups[0]);
+    expect(selectedCollaborationGroup([], 0, null)).toBeNull();
+  });
+
+  it("honors an explicit empty All, a pair URL and invalid/stale links", () => {
+    expect(selectedCollaborationGroup(groups, 0, "all")).toBeNull();
+    expect(selectedCollaborationGroup(groups, 1, "1+3")).toBe(groups[1]);
+    expect(selectedCollaborationGroup(groups, 0, "unknown")).toBe(groups[0]);
+    expect(selectedCollaborationGroup(groups, 1, "unknown")).toBeNull();
   });
 });

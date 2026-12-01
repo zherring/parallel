@@ -7,6 +7,9 @@ import { test as base, expect } from "next/experimental/testmode/playwright";
  */
 export const FACE_OFF = "/p/287-brad-pitt+138-quentin-tarantino+7467-david-fincher";
 export const PITT_AND_FINCHER = "/p/287-brad-pitt+7467-david-fincher";
+export const FOUR_PEOPLE = `${FACE_OFF}+90003223-alexandra-verylongfamilyname`;
+/** Separate TMDB cache keys: the server must never reuse the all-three fixture's filmographies. */
+export const NO_INTERSECTION = "/p/90000287-brad-pitt+90000138-quentin-tarantino+90007467-david-fincher";
 
 type Row = [id: number, title: string, date: string, votes: number];
 
@@ -92,17 +95,24 @@ const PEOPLE: Record<string, { name: string; department: string; credits: { cast
   "287": { name: "Brad Pitt", department: "Acting", credits: { cast: acted([...PITT_OWN, ...WITH_TARANTINO, ...WITH_FINCHER, ...ALL_THREE]), crew: [] } },
   "138": { name: "Quentin Tarantino", department: "Directing", credits: { cast: [], crew: [...made([...TARANTINO_OWN, ...WITH_TARANTINO.slice(1)], "Director"), ...made([WITH_TARANTINO[0], ...ALL_THREE], "Screenplay")] } },
   "7467": { name: "David Fincher", department: "Directing", credits: { cast: [], crew: made([...FINCHER_OWN, ...WITH_FINCHER, ...ALL_THREE], "Director") } },
+  // Deliberately wraps both their full name and other lanes' collaborator summaries at the 176px label width.
+  "90003223": { name: "Alexandra Verylongfamilyname", department: "Acting", credits: { cast: acted([...WITH_FINCHER, ...ALL_THREE]), crew: [] } },
 };
 
-export const test = base.extend({
-  next: async ({ next }, provide) => {
+export const test = base.extend<{ allThree: boolean }>({
+  allThree: [true, { option: true }],
+  next: async ({ next, allThree }, provide) => {
     next.onFetch((request) => {
       const url = new URL(request.url);
       if (url.hostname !== "api.themoviedb.org") return "abort";
       const match = url.pathname.match(/^\/3\/person\/(\d+)(\/movie_credits)?$/);
-      const person = match ? PEOPLE[match[1]] : undefined;
+      const sourceId = match ? (allThree ? match[1] : String(Number(match[1]) - 90_000_000)) : "";
+      const person = PEOPLE[sourceId];
       if (match && person) {
-        if (match[2]) return Response.json(person.credits);
+        if (match[2]) return Response.json(allThree ? person.credits : {
+          cast: person.credits.cast.filter((credit) => (credit as { id: number }).id !== 900001),
+          crew: person.credits.crew.filter((credit) => (credit as { id: number }).id !== 900001),
+        });
         return Response.json({ id: Number(match[1]), name: person.name, profile_path: `/face-off-person-${match[1]}.png`, known_for_department: person.department, biography: "A biography." });
       }
       if (url.pathname === "/3/discover/movie") return Response.json({ total_pages: 1, results: [] });

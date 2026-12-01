@@ -241,6 +241,10 @@ describe("quoteIdsOf", () => {
 });
 
 describe("viewParams", () => {
+  it("preserves the Table group through canonical redirects", () => {
+    expect(viewParams({ view: "table", group: "287+7467", sort: "year" }).get("group")).toBe("287+7467");
+    expect(viewParams({ view: "table", group: "all" }).get("group")).toBe("all");
+  });
   it("is the view, sort, direction and quote of a page's query, in that order, and nothing else", () => {
     const params = viewParams({ quote: "q", from: "1970", dir: "asc", utm_source: "x", sort: "year", view: "table", to: "1980" });
     expect(params.toString()).toBe("view=table&sort=year&dir=asc&quote=q");
@@ -301,6 +305,9 @@ describe("searchWithView", () => {
 });
 
 describe("carryView", () => {
+  it("leaves a page-specific Table group behind when the people change", () => {
+    expect(carryView("/p/1-a+2-b", "?view=table&group=287%2B7467&sort=year")).toBe("/p/1-a+2-b?view=table");
+  });
   const href = "/p/1032-martin-scorsese+3661-thelma-schoonmaker";
 
   it("adds view=table when the page being left shows the table", () => {

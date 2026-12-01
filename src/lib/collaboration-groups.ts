@@ -24,3 +24,9 @@ export function collaborationGroups(lanes: readonly (FaceOffLane & { person: Per
       count: films.length,
     }));
 }
+
+/** Missing/invalid selections prefer a non-empty pair only when All is empty. Explicit All stays empty. */
+export function selectedCollaborationGroup(groups: readonly CollaborationGroup[], allCount: number, value: string | null): CollaborationGroup | null {
+  if (value === "all") return null;
+  return groups.find((group) => group.key === value) ?? (allCount === 0 ? groups[0] ?? null : null);
+}
