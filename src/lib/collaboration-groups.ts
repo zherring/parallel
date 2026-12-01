@@ -11,8 +11,8 @@ export interface CollaborationGroup {
 }
 
 /** A face-off compares the hub's two collaborations; other pages offer each non-empty pair. Timeline visibility never changes these groups. */
-export function collaborationGroups(lanes: readonly (FaceOffLane & { person: PersonRef })[], pairs: readonly PairShared[], today: string): CollaborationGroup[] {
-  const hubId = faceOff(lanes, today)?.hubId;
+export function collaborationGroups(lanes: readonly (FaceOffLane & { person: PersonRef })[], pairs: readonly PairShared[]): CollaborationGroup[] {
+  const hubId = faceOff(lanes, pairs)?.hubId;
   const names = headingNames(lanes.map((lane) => lane.person), true);
   const nameById = new Map(lanes.map((lane, index) => [lane.person.id, names[index]]));
   return pairs

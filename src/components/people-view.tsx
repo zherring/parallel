@@ -118,6 +118,10 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     () => (includeMinor ? sharedFilmsPairwise(timelines, { includeMinor: true, today }) : pairwise),
     [includeMinor, pairwise, timelines, today],
   );
+  // One canonical shared list for the pair; pairwise lists for 3+ people. Counts and hub detection use these too.
+  const collaborations = useMemo(() => people.length === 2
+    ? [{ a: people[0].id, b: people[1].id, films: sharedNow }]
+    : pairwiseNow, [people, sharedNow, pairwiseNow]);
   const minorExtra = useMemo(
     () =>
       multi && !includeMinor && shared.length === 0 ? sharedFilms(timelines, { includeMinor: true, today }).length : 0,
@@ -148,7 +152,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     [timelines, includeMinor],
   );
 
-  const groups = useMemo(() => collaborationGroups(lanes, pairwiseNow, today), [lanes, pairwiseNow, today]);
+  const groups = useMemo(() => collaborationGroups(lanes, collaborations), [lanes, collaborations]);
   const [chosenGroup, setChosenGroup] = useState<string | null>(null);
   const selectedGroup = groups.find((group) => group.key === chosenGroup) ?? null;
   const tableRows = useMemo(() => {
@@ -160,7 +164,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   // Combined: the people whose eye is on.
   const shownLanes = useMemo(() => lanes.filter((lane) => !hiddenIds.has(lane.person.id)), [lanes, hiddenIds]);
   // Three people in lanes, one of whom worked with each of the other two: a face-off, that person's lane between the others' (see `lib/face-off`).
-  const face = useMemo(() => (combined ? null : faceOff(shownLanes, today)), [combined, shownLanes, today]);
+  const face = useMemo(() => (combined ? null : faceOff(shownLanes, collaborations)), [combined, shownLanes, collaborations]);
   const visibleLanes = useMemo(() => faceOffOrder(shownLanes, face), [shownLanes, face]);
   // The people pill's rows. A person's palette slot is their lane's position (the URL order, see `personSlots`).
   const pillPeople: PillPerson[] = useMemo(
@@ -268,6 +272,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
       ref={timelineRef}
       active={view === "timeline"}
       lanes={visibleLanes}
+      collaborations={collaborations}
       combined={combined}
       hubId={face?.hubId ?? null}
       showAll={showAll}

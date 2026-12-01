@@ -18,7 +18,8 @@ import {
 import { usePersonPalette } from "@/components/person-palette";
 import { combineLanes, combinedMinimapFilms, describeCombined } from "@/lib/combined-track";
 import { connectionKey, slotColor } from "@/lib/connections";
-import { filmsTogether, togetherSummary } from "@/lib/face-off";
+import { sharedPair, togetherSummary } from "@/lib/face-off";
+import type { PairShared } from "@/lib/shared";
 import { filmCardContent } from "@/lib/film-credits";
 import { filmCountLabel, joinNames } from "@/lib/format";
 import { tmdbImage } from "@/lib/images";
@@ -115,6 +116,8 @@ interface TimelineProps {
   ref?: Ref<TimelineHandle>;
   /** One lane per person to draw (the visible people). */
   lanes: LaneData[];
+  /** Canonical released shared-film lists used by the Table and lane summaries. */
+  collaborations?: readonly PairShared[];
   /** Draw the lanes as one track instead of one lane each. */
   combined?: boolean;
   /**
@@ -259,6 +262,7 @@ export function Timeline({
   active,
   ref,
   lanes,
+  collaborations = [],
   combined = false,
   hubId = null,
   showAll,
@@ -477,16 +481,16 @@ export function Timeline({
     const { hubLane, names } = layout;
     const colorOf = (lane: number) => personColor(slots.get(trackLanes[lane].person.id) ?? 0);
     return trackLanes.map((lane, index) => {
-      const collaborations = trackLanes.flatMap((other, otherIndex) => {
+      const summaries = trackLanes.flatMap((other, otherIndex) => {
         if (otherIndex === index) return [];
-        const count = filmsTogether(lane, other, today).length;
+        const count = sharedPair(collaborations, lane.person.id, other.person.id)?.films.length ?? 0;
         if (count === 0) return [];
         const colorIndex = hubLane >= 0 && otherIndex === hubLane ? index : otherIndex;
         return [{ text: togetherSummary(count, names[otherIndex]), color: colorOf(colorIndex) }];
       });
-      return collaborations.length > 0 ? collaborations : [{ text: filmCountLabel(lane.films.length) }];
+      return summaries.length > 0 ? summaries : [{ text: filmCountLabel(lane.films.length) }];
     });
-  }, [deck, layout, slots, today, trackLanes]);
+  }, [collaborations, deck, layout, slots, trackLanes]);
 
   // ---- scrolling ----------------------------------------------------------
 

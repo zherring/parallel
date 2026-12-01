@@ -4,12 +4,11 @@
  * downward, and the hub's body of work reads as two collaborations side by side: Brad Pitt between Quentin Tarantino
  * and David Fincher.
  *
- * The hub is found from the films alone, never from the order of the address: the person whose weaker collaboration
- * is the strongest of the three. Pure, and `today` is a parameter (only released films count, see `isReleased`), so
- * the server and the browser agree.
+ * The hub is found from the canonical shared-film lists, never from the order of the address: the person whose weaker
+ * collaboration is the strongest of the three. Credit and release filtering belong to `shared.ts`, as for the Table.
  */
 
-import { isReleased } from "@/lib/released";
+import type { PairShared } from "@/lib/shared";
 
 export interface FaceOffLane {
   person: { id: number };
@@ -23,17 +22,9 @@ export interface FaceOff {
   sideIds: [number, number];
 }
 
-/** The released films both lanes list, oldest first. */
-export function filmsTogether<F extends FaceOffLane["films"][number]>(a: { films: readonly F[] }, b: FaceOffLane, today: string): F[] {
-  const theirs = new Set(b.films.map((film) => film.id));
-  const seen = new Set<number>();
-  return a.films
-    .filter((film) => {
-      if (!theirs.has(film.id) || seen.has(film.id) || !isReleased(film.releaseDate, today)) return false;
-      seen.add(film.id);
-      return true;
-    })
-    .sort((x, y) => x.releaseDate.localeCompare(y.releaseDate) || x.id - y.id);
+/** Look up a canonical pair regardless of address/lane order. */
+export function sharedPair(pairs: readonly PairShared[], a: number, b: number): PairShared | undefined {
+  return pairs.find((pair) => (pair.a === a && pair.b === b) || (pair.a === b && pair.b === a));
 }
 
 /**
@@ -41,9 +32,9 @@ export function filmsTogether<F extends FaceOffLane["films"][number]>(a: { films
  * film with each of the other two. Among several candidates (all three have worked with each other) the hub is the one
  * whose smaller collaboration is the largest, then the one with the most films with the others in all, then the first given.
  */
-export function faceOff(lanes: readonly FaceOffLane[], today: string): FaceOff | null {
+export function faceOff(lanes: readonly FaceOffLane[], shared: readonly PairShared[]): FaceOff | null {
   if (lanes.length !== 3) return null;
-  const count = (i: number, j: number) => filmsTogether(lanes[i], lanes[j], today).length;
+  const count = (i: number, j: number) => sharedPair(shared, lanes[i].person.id, lanes[j].person.id)?.films.length ?? 0;
   const pairs = [count(0, 1), count(0, 2), count(1, 2)];
   // What each person has with the other two.
   const withOthers: [number, number][] = [
