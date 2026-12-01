@@ -478,19 +478,21 @@ export function Timeline({
   // Every non-empty collaboration, including the two sides of a face-off working with each other. Hub/side bullets keep the connection's color.
   const laneSummaries = useMemo(() => {
     if (!deck) return [];
-    const { hubLane, names } = layout;
-    const colorOf = (lane: number) => personColor(slots.get(trackLanes[lane].person.id) ?? 0);
+    const { names } = layout;
     return trackLanes.map((lane, index) => {
       const summaries = trackLanes.flatMap((other, otherIndex) => {
         if (otherIndex === index) return [];
-        const count = sharedPair(collaborations, lane.person.id, other.person.id)?.films.length ?? 0;
+        const films = sharedPair(collaborations, lane.person.id, other.person.id)?.films ?? [];
+        const count = films.length;
         if (count === 0) return [];
-        const colorIndex = hubLane >= 0 && otherIndex === hubLane ? index : otherIndex;
-        return [{ text: togetherSummary(count, names[otherIndex]), color: colorOf(colorIndex) }];
+        // A pair may contain white all-person films and coloured subset films. Show a dot only if
+        // all of its connectors agree; a single dot must never mislabel a mixed collaboration.
+        const colors = new Set(films.map((film) => layout.accents.get(film.id) ?? (palette ? "#fff" : "var(--lit)")));
+        return [{ text: togetherSummary(count, names[otherIndex]), color: colors.size === 1 ? [...colors][0] : undefined }];
       });
       return summaries.length > 0 ? summaries : [{ text: filmCountLabel(lane.films.length) }];
     });
-  }, [collaborations, deck, layout, slots, trackLanes]);
+  }, [collaborations, deck, layout, palette, trackLanes]);
 
   // ---- scrolling ----------------------------------------------------------
 

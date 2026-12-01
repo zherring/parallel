@@ -272,6 +272,18 @@ test.describe("face-off", () => {
       await shot(page, `face-off-table-${width}`);
     });
   }
+  test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const tarantino = timeline(page).locator("section").filter({ has: page.locator('[data-lane-portrait="138"]') });
+    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "1 film with Fincher" }).locator("[aria-hidden]")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(tarantino.locator("[data-lane-summary] li").filter({ hasText: "4 films with Pitt" }).locator("[aria-hidden]")).toHaveCount(0);
+    await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
+    for (const dot of await timeline(page).locator("[data-lane-summary] [aria-hidden]").all()) {
+      await expect(dot).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    }
+  });
+
+
 });
 
 test.describe("face-off without an all-person film", () => {
