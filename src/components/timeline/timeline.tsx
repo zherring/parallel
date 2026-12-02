@@ -334,8 +334,9 @@ export function Timeline({
     [entries, isCombined, lanes],
   );
 
-  // Several people, each in a lane of their own: one poster row each, sharing the viewport (see `deckFilms`). One person's page keeps its rows of captioned cards.
+  // Up to three people share the viewport in single-row deck lanes; further profiles scroll below them.
   const deck = !isCombined && !embed && people.length > 1;
+  const denseDeck = deck && trackLanes.length >= 3;
   // Measure only the viewport, not its contents: growing the lanes must not feed back into their available height.
   // Hidden tabs keep their last measurement until shown, when the observer measures the new viewport before paint.
   useLayoutEffect(() => {
@@ -359,8 +360,9 @@ export function Timeline({
     const labels = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-lane-label]") ?? []);
     const measure = () => {
       const height = Math.max(0, ...labels.map((label) => {
-        const padding = Number.parseFloat(getComputedStyle(label.parentElement!).paddingTop) || 0;
-        return Math.ceil(label.getBoundingClientRect().height + padding + 13);
+        const style = getComputedStyle(label.parentElement!);
+        const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+        return Math.ceil(label.getBoundingClientRect().height + padding + 1);
       }));
       setDeckLabelHeight(height);
     };
@@ -392,7 +394,7 @@ export function Timeline({
       ? new Set(entries.filter((entry) => entry.shared).map((entry) => entry.film.id))
       : sharedAcrossLanes(trackLanes, today);
     // The row cap's packing (the Depth view's poster cap is the same function, at this default zoom), and the options to repack without it.
-    // A deck lane has one row and a poster for every film in it, so there is nothing to pack or to cap: "Show all films" changes nothing there.
+    // A deck lane keeps every poster in one row: "Show all films" changes nothing there.
     const { quietIds, optionsFor, capped } = deck
       ? { quietIds: quietFilmIds(lanes, today), optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, base)) }
       : packTrackLanes(trackLanes, lanes, priorityIds, base, today, embed ? { rows: embedRows, strict: true } : undefined);
@@ -843,7 +845,7 @@ export function Timeline({
   };
 
   const cardFor = (
-    { film, x }: PackedFilm<Film>,
+    { film, x, row }: PackedFilm<Film>,
     laneIndex: number,
     top: number,
     roles: string,
@@ -862,6 +864,7 @@ export function Timeline({
         left={x - cardWidthOf(quiet) / 2}
         top={top}
         deck={layout.levels[laneIndex]?.get(film.id)}
+        deckRow={deck ? row : undefined}
         tone={tone}
         quiet={quiet}
         accent={layout.accents.get(film.id) ?? null}
@@ -891,7 +894,7 @@ export function Timeline({
       <div
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col",
-          isCombined || embed ? "[--lane-head:0px]" : deck ? "[--lane-head:84px] sm:[--lane-head:176px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
+          isCombined || embed ? "[--lane-head:0px]" : denseDeck ? "[--lane-head:144px] sm:[--lane-head:256px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
         )}
       >
         {/*
@@ -1078,6 +1081,7 @@ export function Timeline({
                         // One person's row-based header stays under the compact page bar while the track scrolls.
                         pinTop={soloPage ? TRACK_TOP : undefined}
                         summary={deck ? laneSummaries[laneIndex] : undefined}
+                        dense={denseDeck}
                       />
                     )}
                     <div
@@ -1136,7 +1140,7 @@ export function Timeline({
             {/* The year axis closes the lanes and stays at the bottom edge of the scroller while the lanes scroll. */}
             <div
               data-axis
-              className="sticky bottom-0 z-40 flex shrink-0 border-t border-border bg-canvas"
+              className={cn("sticky bottom-0 z-40 flex shrink-0 border-t border-border bg-canvas", deck && "mt-auto")}
               style={{ height: AXIS_HEIGHT }}
             >
               <div

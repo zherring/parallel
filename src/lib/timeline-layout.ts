@@ -471,7 +471,7 @@ export function lineYInLane(height: number): number {
 export interface LaneBox {
   top: number;
   height: number;
-  /** Baseline within the lane, when its poster row is centered in spare viewport space rather than bottom-aligned. */
+  /** Baseline within the lane, when the layout supplies its own padding. */
   lineY?: number;
 }
 
@@ -508,24 +508,27 @@ export function totalHeight(boxes: LaneBox[]): number {
 
 // ---- Deck lanes ------------------------------------------------------------
 //
-// A deck lane is a swim lane with one poster row: every film has a poster, at the x of its release, in the lane's one
-// row, and posters that are closer than a card's width overlap like a hand of cards, the best-known on top. Nothing is
-// packed into further rows and nothing is left as a bare node. Lanes share spare viewport height equally, with a minimum
-// tall enough for one poster. A deck card has no caption (captions would overlap too): the
+// A deck lane has one poster row. Every film keeps a poster; dense clusters overlap like a hand of cards, the best-known
+// on top. Up to three lanes share the viewport; further lanes continue below it in the overall timeline scroller.
+// A generously padded label can grow the minimum on short screens. A deck card has no caption: the
 // film is named by its hover card, and its node on the lane's line is the precise way to reach a film buried in the deck.
 
-/** The natural height of a poster row, independent of its taller person label. */
-const DECK_POSTER_ROW_HEIGHT = LANE_PAD_TOP + POSTER_HEIGHT + LINE_TO_CARD + LINE_FROM_BOTTOM;
-/** Base minimum; measured label content can grow this for extra bullets or wrapped names. */
+/** Matching top/bottom breathing room for each lane, also used by the person label. */
+export const DECK_LANE_PADDING = 24;
+/** One full-size poster row, with room for the label; short screens scroll rather than compressing the content. */
 export const DECK_LANE_HEIGHT = 176;
-/** Center the poster row and its baseline within the lane's share of the screen; never scale the poster itself. */
+/** Do not turn surplus viewport height into large empty gaps above every poster row. Labels may still require more room. */
+export const DECK_LANE_MAX_HEIGHT = 208;
+/** Four or more profiles continue below the viewport instead of shrinking every lane to fit. */
+export const DECK_FITTED_LANES = 3;
+/** The one poster row stands above the baseline. Spare room stays above the posters. */
 export function deckCardTop(height: number): number {
-  return LANE_PAD_TOP + (height - DECK_POSTER_ROW_HEIGHT) / 2;
+  return height - DECK_LANE_PADDING - LINE_TO_CARD - POSTER_HEIGHT;
 }
 /** Stacking levels the posters of unconnected films share, under the connector lines (see `deckLevels`). */
 export const DECK_LEVELS = 14;
 
-/** Every film of a lane as a card in the lane's one row, in x order (then id): none overflows. */
+/** Every film stays a poster in the same row, at its exact release position, even when posters overlap. */
 export function deckFilms<F extends PackableFilm>(films: readonly F[], options: Pick<PackOptions, "pxPerYear" | "axisStartYear" | "pad">): PackedFilm<F>[] {
   const scale = { pxPerYear: options.pxPerYear, axisStartYear: options.axisStartYear, pad: options.pad ?? TRACK_PAD };
   return films
@@ -547,10 +550,11 @@ export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number
   return levels;
 }
 
-/** Lanes share the viewport, never smaller than the base minimum or their measured labels; short screens scroll instead. */
+/** Fit up to three compact lanes, with bounded spare space; extra profiles or shorter screens scroll as one track. */
 export function stackDeckLanes(count: number, availableHeight = 0, labelHeight = 0): LaneBox[] {
-  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, availableHeight / Math.max(1, count));
-  const lineY = deckCardTop(height) + POSTER_HEIGHT + LINE_TO_CARD;
+  const share = availableHeight / Math.max(1, Math.min(count, DECK_FITTED_LANES));
+  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, Math.min(DECK_LANE_MAX_HEIGHT, share));
+  const lineY = height - DECK_LANE_PADDING;
   return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }
 

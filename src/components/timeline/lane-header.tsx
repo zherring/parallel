@@ -30,10 +30,12 @@ interface LaneHeaderProps {
    */
   pinTop?: string;
   /**
-   * A deck lane's label: a treated portrait above the full name, followed by film count/years or collaboration summaries. Roles and removal controls stay in
-   * the top people control, not repeated here. Each summary line may carry its collaboration's colour and wraps rather than truncating.
+   * A deck lane's label: a larger treated portrait, full name, career years and collaboration counts, left-aligned within equal padding on every side.
+   * Roles/removal stay in the top people control. Summaries wrap rather than truncate, including on phones.
    */
   summary?: readonly { text: string; color?: string }[];
+  /** Three or more profiles use a shorter portrait beside the text on desktop, keeping all three lanes compact. */
+  dense?: boolean;
   /** The person's original URL slot, not their reordered/visible lane index. */
   slot?: number;
   /** Their own best-known posters for the treated portrait's montage. */
@@ -72,6 +74,7 @@ export function LaneHeader({
   onOpenPerson,
   pinTop,
   summary,
+  dense = false,
   slot = 0,
   posters,
 }: LaneHeaderProps) {
@@ -82,10 +85,10 @@ export function LaneHeader({
     <div
       data-lane-head
       title={details ? `${person.name}. ${details}` : person.name}
-      className={`sticky left-0 z-20 w-[var(--lane-head)] shrink-0 border-r border-border bg-canvas pb-3 ${divider ? "border-b" : ""}`}
+      className={`sticky left-0 z-20 w-[var(--lane-head)] shrink-0 border-r border-border bg-canvas ${compact ? "" : "pb-3"} ${divider ? "border-b" : ""}`}
     >
       {/* Everything the header says is one block that stays under the page bar while the track scrolls down (see `pinTop`); the header itself is the lane's height, and draws its borders. */}
-      <div data-lane-head-pin className={`sticky flex flex-col px-1.5 sm:px-3 ${compact ? "pt-5 sm:pt-3" : "pt-7 sm:pt-4"} ${pinTop === undefined ? "h-full" : ""}`} style={{ top: pinTop }}>
+      <div data-lane-head-pin className={`sticky flex flex-col ${compact ? "p-6" : "px-1.5 pt-7 sm:px-3 sm:pt-4"} ${pinTop === undefined ? "h-full" : ""}`} style={{ top: pinTop }}>
         <div data-lane-label>
           {!compact && (
             <Link
@@ -101,7 +104,7 @@ export function LaneHeader({
             </Link>
           )}
 
-          <div className={`flex shrink-0 flex-col items-center text-center sm:items-start sm:text-left ${compact ? "gap-2" : "gap-1.5 sm:flex-row sm:gap-3"}`}>
+          <div className={`flex shrink-0 flex-col ${compact ? `items-start gap-3 text-left ${dense ? "sm:flex-row sm:gap-4" : ""}` : "items-center gap-1.5 text-center sm:flex-row sm:items-start sm:gap-3 sm:text-left"}`}>
             {compact ? (
               <button
                 type="button"
@@ -109,7 +112,7 @@ export function LaneHeader({
                 aria-label={`Details for ${person.name}`}
                 aria-haspopup="dialog"
                 onClick={(event) => onOpenPerson(person.id, event.currentTarget)}
-                className="mb-0.5 inline-flex cursor-pointer rounded-sm"
+                className="inline-flex cursor-pointer rounded-sm"
               >
                 <TreatedPortrait
                   personId={person.id}
@@ -118,26 +121,27 @@ export function LaneHeader({
                   slot={slot}
                   ringColor={personColor(slot)}
                   filmPosters={posters}
-                  className="h-[75px] w-[50px] text-sm"
+                  className={dense ? "h-[90px] w-[60px] text-base" : "h-[120px] w-[80px] text-lg"}
                 />
               </button>
             ) : <Avatar person={person} />}
-            <div className={`min-w-0 ${compact ? "w-full" : "sm:pr-5"}`}>
+            <div className={`min-w-0 ${compact ? `w-full ${dense ? "sm:w-auto sm:flex-1" : ""}` : "sm:pr-5"}`}>
               <h2
                 id={`person-${person.id}`}
-                className={`break-words text-[11px] font-semibold leading-tight text-strong ${compact ? "sm:text-[15px]" : "sm:text-base"}`}
+                className={`break-words font-semibold leading-tight text-strong ${compact ? "text-sm sm:text-[15px]" : "text-[11px] sm:text-base"}`}
               >
-                <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenPerson(person.id, event.currentTarget)} className="cursor-pointer text-inherit hover:underline">
+                <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenPerson(person.id, event.currentTarget)} className="cursor-pointer text-inherit [text-align:inherit] hover:underline">
                   {person.name}
                 </button>
               </h2>
+              {compact && span && <p data-lane-span className="mt-1.5 text-xs tabular-nums leading-snug text-muted">{span}</p>}
               {roles && !compact && <p className="mt-0.5 hidden text-xs leading-snug text-body sm:line-clamp-2">{roles}</p>}
               {compact && summary.length > 0 && (
-                <ul data-lane-summary className="m-0 mt-1.5 hidden list-none space-y-1 p-0 text-xs leading-[1.3] text-muted sm:block">
+                <ul data-lane-summary className="m-0 mt-2 list-none space-y-1 p-0 text-xs leading-snug text-muted">
                   {summary.map((line) => (
                     <li key={line.text} className="flex items-start gap-1.5">
                       {line.color && <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full" style={{ backgroundColor: line.color }} />}
-                      <span>{line.text}</span>
+                      <span className="min-w-0 break-words">{line.text}</span>
                     </li>
                   ))}
                 </ul>
@@ -146,7 +150,7 @@ export function LaneHeader({
           </div>
 
           {facts && !compact && <p className="mt-2 hidden shrink-0 text-xs leading-snug text-muted sm:block">{facts}</p>}
-          {span && <p className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted sm:hidden">{span}</p>}
+          {span && !compact && <p className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted sm:hidden">{span}</p>}
         </div>
       </div>
     </div>

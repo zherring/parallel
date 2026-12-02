@@ -180,7 +180,7 @@ test.describe("at 1440px wide", () => {
     }
   });
 
-  test("Films and the Timeline open on the first collaboration (the Timeline at its bottom, too, where it scrolls down), the Table and the Quotes at the top of the page", async ({ page }) => {
+  test("Films and the Timeline open on the first collaboration, deck lanes start at the top, and Table and Quotes start at the page top", async ({ page }) => {
     // (The Timeline of this pair is no wider than a wide screen: on a narrower one it has room to scroll sideways, so that its left end is a position and not the only one.)
     await page.setViewportSize({ width: 900, height: 600 });
     for (const view of ALL_VIEWS) {
@@ -212,9 +212,9 @@ test.describe("at 1440px wide", () => {
         expect(cardBox.width, "it is the card, not the film's node").toBe(CARD_WIDTH);
         expect(Math.abs(cardBox.left - scrollerBox.left - OPENING_BUFFER), `${view}: the card starts a buffer in from the left edge`).toBeLessThanOrEqual(3);
       }
-      // The Timeline sits at the bottom of its track (all of it, within a pixel), wherever that is; the Table and the Quotes at the top.
-      if (view === "timeline") expect(start.bottomGap, `${view}: distance from the bottom`).toBeLessThanOrEqual(1);
-      else if (view === "focus") expect(start.top, `${view}: scrollTop`).toBeGreaterThan(0);
+      // Deck lanes open at the top so the first person's label stays visible, even when the labels make the track taller than the screen.
+      // Films starts on the first collaboration; Table and Quotes start at the page top.
+      if (view === "focus") expect(start.top, `${view}: scrollTop`).toBeGreaterThan(0);
       else expect(start.top, `${view}: scrollTop`).toBe(0);
     }
   });

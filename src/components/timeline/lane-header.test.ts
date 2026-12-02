@@ -81,13 +81,34 @@ describe("LaneHeader", () => {
     expect(out).toContain("var(--person-3)");
     expect(out).toContain("/film.png");
     expect(out.indexOf("data-lane-portrait")).toBeLessThan(out.indexOf('id="person-3460"'));
-    expect(out).toContain("h-[75px] w-[50px]");
+    expect(out).toContain("h-[120px] w-[80px]");
     expect(out).not.toContain("cqh");
+  });
+
+  it("pads every deck label generously and keeps portraits, names, career years and counts left-aligned", () => {
+    const out = html({ summary: [{ text: "13 films with Pryor" }] });
+    expect(out).toMatch(/data-lane-head-pin[^>]*class="[^"]*p-6/);
+    expect(out).toMatch(/items-start[^\"]*text-left/);
+    expect(out).toContain("[text-align:inherit]");
+    expect(out).toContain("1966–2005");
+    expect(out.indexOf("1966–2005</p>")).toBeLessThan(out.indexOf("data-lane-summary"));
+    expect(out).not.toContain("sm:block");
   });
 
   it("uses a details button for the lane name, not a solo-page link", () => {
     const out = html({ summary: [] });
     expect(out).toMatch(/<h2[^>]*><button[^>]*>Gene Wilder<\/button><\/h2>/);
     expect(out).not.toContain("href=");
+  });
+
+  it("puts the shorter portrait beside the text on desktop without shrinking padding or omitting label content", () => {
+    const out = html({ dense: true, summary: [{ text: "13 films with Pryor" }] });
+    expect(out).toContain("h-[90px] w-[60px]");
+    expect(out).toContain("sm:flex-row sm:gap-4");
+    expect(out).toMatch(/data-lane-head-pin[^>]*class="[^"]*p-6/);
+    expect(out).toContain("Gene Wilder");
+    expect(out).toContain("1966–2005");
+    expect(out).toContain("13 films with Pryor");
+    expect(out).not.toContain("overflow-y-auto");
   });
 });

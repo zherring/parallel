@@ -66,6 +66,8 @@ interface FilmCardProps {
    * hovered film's poster over the deck (`DeckLift`), so that the pointer keeps reaching the cards under it. Undefined for a card with rows to itself.
    */
   deck?: number;
+  /** A deck poster's row, exposed for layout regression checks. */
+  deckRow?: number;
   /** id of the hover card while it is open for this card. */
   describedBy: string | undefined;
   onSelect: (id: number, trigger: HTMLElement) => void;
@@ -99,6 +101,7 @@ function FilmCardImpl(props: FilmCardProps) {
     outside = false,
     selected,
     deck,
+    deckRow,
     describedBy,
     onSelect,
   } = props;
@@ -141,6 +144,7 @@ function FilmCardImpl(props: FilmCardProps) {
         type="button"
         data-film={id}
         data-lane={laneIndex}
+        data-deck-row={deckRow}
         data-quiet={quiet ? "" : undefined}
         aria-label={accessibleName(props)}
         aria-describedby={describedBy}

@@ -4,6 +4,9 @@ import { sharedFilms } from "@/lib/shared";
 import {
   AXIS_HEIGHT,
   DECK_LANE_HEIGHT,
+  DECK_LANE_MAX_HEIGHT,
+  DECK_LANE_PADDING,
+  DECK_FITTED_LANES,
   DECK_LEVELS,
   deckCardTop,
   deckFilms,
@@ -1495,11 +1498,13 @@ describe("deck lanes", () => {
     { id: 3, releaseDate: "1995-03-01", voteCount: 500 },
   ];
 
-  it("gives every film a card in the one row, however close they are", () => {
+  it("keeps every film in a single poster row without dropping posters or changing release positions", () => {
     const items = deckFilms(films, base);
     expect(items.map((item) => item.film.id)).toEqual([1, 2, 3]);
-    expect(items.every((item) => item.row === 0 && !item.overflow)).toBe(true);
+    expect(items.every((item) => !item.overflow && item.row === 0)).toBe(true);
     expect(rowCount(items)).toBe(1);
+    for (const item of items) expect(item.x).toBe(xForDate({ ...base, pad: TRACK_PAD }, item.film.releaseDate));
+    expect(deckFilms([...films].reverse(), base)).toEqual(items);
   });
 
   it("puts the best-known film of a pile on top", () => {
@@ -1510,31 +1515,44 @@ describe("deck lanes", () => {
     expect(Math.min(...levels.values())).toBeGreaterThanOrEqual(1);
   });
 
-  it("keeps one poster row as the minimum height, whatever number of films they hold", () => {
+  it("reserves one full poster row and a consistently padded label", () => {
     expect(stackDeckLanes(3)).toEqual([
-      { top: 0, height: DECK_LANE_HEIGHT, lineY: 146 },
-      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: 146 },
-      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: 146 },
+      { top: 0, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
+      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
+      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
     ]);
     expect(stackDeckLanes(3, 300)).toEqual(stackDeckLanes(3));
+    expect(deckCardTop(DECK_LANE_HEIGHT)).toBeGreaterThanOrEqual(DECK_LANE_PADDING);
   });
 
-  it("shares spare viewport space equally and centers each poster row without scaling it", () => {
-    const boxes = stackDeckLanes(3, 600);
+  it("caps spare lane height rather than stretching the gaps above posters, with a consistent baseline inset", () => {
+    const boxes = stackDeckLanes(3, 1200);
     expect(boxes).toEqual([
-      { top: 0, height: 200, lineY: 158 },
-      { top: 200, height: 200, lineY: 158 },
-      { top: 400, height: 200, lineY: 158 },
+      { top: 0, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
+      { top: DECK_LANE_MAX_HEIGHT, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
+      { top: 2 * DECK_LANE_MAX_HEIGHT, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
     ]);
-    expect(totalHeight(boxes)).toBe(600);
-    expect(deckCardTop(200)).toBe(46);
-    expect(nodeY(boxes[1]) - boxes[1].top - deckCardTop(200)).toBe(POSTER_HEIGHT + LINE_TO_CARD);
+    expect(totalHeight(boxes)).toBe(3 * DECK_LANE_MAX_HEIGHT);
+    expect(deckCardTop(400)).toBe(264);
+    expect(nodeY(boxes[1]) - boxes[1].top - deckCardTop(boxes[1].height)).toBe(POSTER_HEIGHT + LINE_TO_CARD);
     expect(stackDeckLanes(0, 600)).toEqual([]);
   });
 
   it("grows all lanes to fit the tallest measured label, without scaling posters", () => {
-    const boxes = stackDeckLanes(4, 600, 263);
-    expect(boxes.map((box) => box.height)).toEqual([263, 263, 263, 263]);
-    expect(boxes[3].top).toBe(789);
+    const boxes = stackDeckLanes(4, 600, 360);
+    expect(boxes.map((box) => box.height)).toEqual([360, 360, 360, 360]);
+    expect(boxes[3].top).toBe(1080);
+  });
+
+  it("fits three desktop lanes but gives a fourth the same lane height and lets the whole track scroll", () => {
+    expect(DECK_FITTED_LANES).toBe(3);
+    const trio = stackDeckLanes(3, 735, 160);
+    expect(trio.map((box) => box.height)).toEqual([208, 208, 208]);
+    expect(totalHeight(trio)).toBe(624);
+    const four = stackDeckLanes(4, 735, 160);
+    expect(four.map((box) => box.height)).toEqual([208, 208, 208, 208]);
+    expect(totalHeight(four)).toBe(832);
+    expect(totalHeight(stackDeckLanes(3, 603, 160))).toBe(603);
+    expect(totalHeight(stackDeckLanes(3, 535, 160))).toBeLessThanOrEqual(535);
   });
 });
