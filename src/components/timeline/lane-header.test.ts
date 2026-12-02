@@ -101,9 +101,10 @@ describe("LaneHeader", () => {
     expect(out).not.toContain("href=");
   });
 
-  it("uses a shorter portrait for three or more profiles without shrinking padding or omitting label content", () => {
+  it("puts the shorter portrait beside the text on desktop without shrinking padding or omitting label content", () => {
     const out = html({ dense: true, summary: [{ text: "13 films with Pryor" }] });
     expect(out).toContain("h-[90px] w-[60px]");
+    expect(out).toContain("sm:flex-row sm:gap-4");
     expect(out).toMatch(/data-lane-head-pin[^>]*class="[^"]*p-6/);
     expect(out).toContain("Gene Wilder");
     expect(out).toContain("1966–2005");

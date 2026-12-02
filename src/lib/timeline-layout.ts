@@ -517,6 +517,8 @@ export function totalHeight(boxes: LaneBox[]): number {
 export const DECK_LANE_PADDING = 24;
 /** One full-size poster row, with room for the label; short screens scroll rather than compressing the content. */
 export const DECK_LANE_HEIGHT = 176;
+/** Do not turn surplus viewport height into large empty gaps above every poster row. Labels may still require more room. */
+export const DECK_LANE_MAX_HEIGHT = 208;
 /** Four or more profiles continue below the viewport instead of shrinking every lane to fit. */
 export const DECK_FITTED_LANES = 3;
 /** The one poster row stands above the baseline. Spare room stays above the posters. */
@@ -548,9 +550,10 @@ export function deckLevels(items: readonly { film: PackableFilm }[]): Map<number
   return levels;
 }
 
-/** Fit up to three profiles, bounded by the minimum/label height; extra profiles or shorter screens scroll as one track. */
+/** Fit up to three compact lanes, with bounded spare space; extra profiles or shorter screens scroll as one track. */
 export function stackDeckLanes(count: number, availableHeight = 0, labelHeight = 0): LaneBox[] {
-  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, availableHeight / Math.max(1, Math.min(count, DECK_FITTED_LANES)));
+  const share = availableHeight / Math.max(1, Math.min(count, DECK_FITTED_LANES));
+  const height = Math.max(DECK_LANE_HEIGHT, labelHeight, Math.min(DECK_LANE_MAX_HEIGHT, share));
   const lineY = height - DECK_LANE_PADDING;
   return Array.from({ length: count }, (_, index) => ({ top: index * height, height, lineY }));
 }

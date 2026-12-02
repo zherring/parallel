@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { FACE_OFF, FOUR_PEOPLE, NO_INTERSECTION, PITT_AND_FINCHER, expect, test } from "./face-off";
 import { PIXEL, bar, heroBody, timeline, viewLink } from "./fixtures";
-import { DECK_LANE_HEIGHT, DECK_LANE_PADDING } from "../../src/lib/timeline-layout";
+import { DECK_LANE_HEIGHT, DECK_LANE_MAX_HEIGHT, DECK_LANE_PADDING } from "../../src/lib/timeline-layout";
 
 /** A deck lane's minimum height (`DECK_LANE_HEIGHT`); extra room is shared equally by the lanes. */
 const LANE = DECK_LANE_HEIGHT;
@@ -84,7 +84,7 @@ test.describe("face-off", () => {
     await shot(page, "face-off-hover");
   });
 
-  test("a pair: two equal lanes fill the available screen", async ({ page }) => {
+  test("a pair: two equal lanes keep full labels and the axis pinned above the minimap", async ({ page }) => {
     await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
     expect(await laneNames(page)).toEqual(["Brad Pitt", "David Fincher"]);
     await expectFittedLanes(page, 2);
@@ -112,13 +112,14 @@ test.describe("face-off", () => {
           const headBox = (await head.boundingBox())!;
           const portrait = (await head.locator("[data-lane-portrait]").boundingBox())!;
           const name = head.locator("h2 button");
+          const textInset = width >= 640 && count >= 3 ? 24 + 60 + 16 : 24;
           expect(portrait.x - headBox.x).toBe(24);
-          expect((await name.boundingBox())!.x - headBox.x).toBe(24);
+          expect((await name.boundingBox())!.x - headBox.x).toBe(textInset);
           await expect(name).toHaveCSS("text-align", "left");
           const years = head.locator("p");
           await expect(years).toBeVisible();
           await expect(years).toHaveText(/^\d{4}(–\d{4})?$/);
-          expect((await years.boundingBox())!.x - headBox.x).toBe(24);
+          expect((await years.boundingBox())!.x - headBox.x).toBe(textInset);
           await expect.poll(async () => {
             const lane = (await section.boundingBox())!;
             const dot = (await timeline(page).locator("[data-lane-dots]").nth(index).locator("circle").first().boundingBox())!;
@@ -147,23 +148,31 @@ test.describe("face-off", () => {
     await shot(page, "single-row-hover");
   });
 
-  test("all three profiles, their full labels and the single poster rows fit a standard desktop without vertical scrolling", async ({ page }) => {
-    await page.goto(`${FACE_OFF}?view=timeline`);
-    await expectFittedLanes(page, 3);
-    await expect.poll(() => timeline(page).evaluate((scroller) => scroller.scrollHeight - scroller.clientHeight)).toBeLessThanOrEqual(1);
-    const header = (await bar(page).boundingBox())!;
-    const axis = (await timeline(page).locator("[data-axis]").boundingBox())!;
-    for (const section of await timeline(page).locator("section").all()) {
-      const lane = (await section.boundingBox())!;
-      expect(lane.y).toBeGreaterThanOrEqual(header.y + header.height);
-      expect(lane.y + lane.height).toBeLessThanOrEqual(axis.y + 1);
-      const label = (await section.locator("[data-lane-label]").boundingBox())!;
-      expect(label.y + label.height + DECK_LANE_PADDING).toBeLessThanOrEqual(lane.y + lane.height);
-      await expect(section.locator("[data-lane-head]")).toHaveCSS("overflow-y", "visible");
-      expect(await section.locator("[data-lane-head-pin]").evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
-    }
-    await shot(page, "single-row-trio-desktop-fit");
-  });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1280, height: 700 }]) {
+    test(`all three profiles fit at ${viewport.width}×${viewport.height}, with full labels, bounded gaps and no vertical scrolling`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${FACE_OFF}?view=timeline`);
+      await expectFittedLanes(page, 3);
+      await expect.poll(() => timeline(page).evaluate((scroller) => scroller.scrollHeight - scroller.clientHeight)).toBeLessThanOrEqual(1);
+      const header = (await bar(page).boundingBox())!;
+      const axis = (await timeline(page).locator("[data-axis]").boundingBox())!;
+      for (const section of await timeline(page).locator("section").all()) {
+        const lane = (await section.boundingBox())!;
+        expect(lane.height).toBeLessThanOrEqual(DECK_LANE_MAX_HEIGHT);
+        expect(lane.y).toBeGreaterThanOrEqual(header.y + header.height);
+        expect(lane.y + lane.height).toBeLessThanOrEqual(axis.y + 1);
+        const label = (await section.locator("[data-lane-label]").boundingBox())!;
+        expect(label.y + label.height + DECK_LANE_PADDING).toBeLessThanOrEqual(lane.y + lane.height);
+        await expect(section.locator("[data-lane-head]")).toHaveCSS("overflow-y", "visible");
+        expect(await section.locator("[data-lane-head-pin]").evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+        const portrait = (await section.locator("[data-lane-portrait]").boundingBox())!;
+        const name = (await section.locator("h2").boundingBox())!;
+        expect(name.y).toBe(portrait.y);
+        expect(name.x - (portrait.x + portrait.width)).toBe(16);
+      }
+      await shot(page, `single-row-trio-desktop-fit-${viewport.width}x${viewport.height}`);
+    });
+  }
 
   test("the stacked lane portrait opens the person's details and gets focus back when they close", async ({ page }) => {
     await page.goto(`${FACE_OFF}?view=timeline`);
@@ -177,7 +186,7 @@ test.describe("face-off", () => {
   });
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 1440, height: 600 }]) {
-    test(`lanes fill the screen below the compact header, without connection pills, at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    test(`compact lanes start below the header, without connection pills, at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`${FACE_OFF}?view=timeline`);
       await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
@@ -202,8 +211,9 @@ test.describe("face-off", () => {
         expect(avatar.width).toBe(60);
         expect(avatar.height).toBe(90);
         const label = (await lane.locator("[data-lane-head] h2").boundingBox())!;
-        expect(avatar.y + avatar.height).toBeLessThan(label.y);
-        expect((await lane.locator("[data-lane-head]").boundingBox())!.width).toBe(viewport.width >= 640 ? 192 : 144);
+        if (viewport.width >= 640) expect(label.y).toBe(avatar.y);
+        else expect(avatar.y + avatar.height).toBeLessThan(label.y);
+        expect((await lane.locator("[data-lane-head]").boundingBox())!.width).toBe(viewport.width >= 640 ? 256 : 144);
         await expect(lane.locator("[data-lane-portrait] [data-treated-portrait]")).toHaveCount(1);
         // The portrait never shrinks; short screens scroll instead of letting labels overlap.
         const summary = lane.locator("[data-lane-summary]");

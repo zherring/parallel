@@ -34,7 +34,7 @@ interface LaneHeaderProps {
    * Roles/removal stay in the top people control. Summaries wrap rather than truncate, including on phones.
    */
   summary?: readonly { text: string; color?: string }[];
-  /** Three or more profiles use a shorter portrait so all three stacked labels fit a standard desktop viewport. */
+  /** Three or more profiles use a shorter portrait beside the text on desktop, keeping all three lanes compact. */
   dense?: boolean;
   /** The person's original URL slot, not their reordered/visible lane index. */
   slot?: number;
@@ -104,7 +104,7 @@ export function LaneHeader({
             </Link>
           )}
 
-          <div className={`flex shrink-0 flex-col ${compact ? "items-start gap-3 text-left" : "items-center gap-1.5 text-center sm:flex-row sm:items-start sm:gap-3 sm:text-left"}`}>
+          <div className={`flex shrink-0 flex-col ${compact ? `items-start gap-3 text-left ${dense ? "sm:flex-row sm:gap-4" : ""}` : "items-center gap-1.5 text-center sm:flex-row sm:items-start sm:gap-3 sm:text-left"}`}>
             {compact ? (
               <button
                 type="button"
@@ -125,7 +125,7 @@ export function LaneHeader({
                 />
               </button>
             ) : <Avatar person={person} />}
-            <div className={`min-w-0 ${compact ? "w-full" : "sm:pr-5"}`}>
+            <div className={`min-w-0 ${compact ? `w-full ${dense ? "sm:w-auto sm:flex-1" : ""}` : "sm:pr-5"}`}>
               <h2
                 id={`person-${person.id}`}
                 className={`break-words font-semibold leading-tight text-strong ${compact ? "text-sm sm:text-[15px]" : "text-[11px] sm:text-base"}`}

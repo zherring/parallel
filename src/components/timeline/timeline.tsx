@@ -894,7 +894,7 @@ export function Timeline({
       <div
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col",
-          isCombined || embed ? "[--lane-head:0px]" : denseDeck ? "[--lane-head:144px] sm:[--lane-head:192px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
+          isCombined || embed ? "[--lane-head:0px]" : denseDeck ? "[--lane-head:144px] sm:[--lane-head:256px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
         )}
       >
         {/*
@@ -1140,7 +1140,7 @@ export function Timeline({
             {/* The year axis closes the lanes and stays at the bottom edge of the scroller while the lanes scroll. */}
             <div
               data-axis
-              className="sticky bottom-0 z-40 flex shrink-0 border-t border-border bg-canvas"
+              className={cn("sticky bottom-0 z-40 flex shrink-0 border-t border-border bg-canvas", deck && "mt-auto")}
               style={{ height: AXIS_HEIGHT }}
             >
               <div
