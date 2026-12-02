@@ -34,6 +34,8 @@ interface LaneHeaderProps {
    * Roles/removal stay in the top people control. Summaries wrap rather than truncate, including on phones.
    */
   summary?: readonly { text: string; color?: string }[];
+  /** Three or more profiles use a shorter portrait so all three stacked labels fit a standard desktop viewport. */
+  dense?: boolean;
   /** The person's original URL slot, not their reordered/visible lane index. */
   slot?: number;
   /** Their own best-known posters for the treated portrait's montage. */
@@ -72,6 +74,7 @@ export function LaneHeader({
   onOpenPerson,
   pinTop,
   summary,
+  dense = false,
   slot = 0,
   posters,
 }: LaneHeaderProps) {
@@ -118,7 +121,7 @@ export function LaneHeader({
                   slot={slot}
                   ringColor={personColor(slot)}
                   filmPosters={posters}
-                  className="h-[120px] w-[80px] text-lg"
+                  className={dense ? "h-[90px] w-[60px] text-base" : "h-[120px] w-[80px] text-lg"}
                 />
               </button>
             ) : <Avatar person={person} />}

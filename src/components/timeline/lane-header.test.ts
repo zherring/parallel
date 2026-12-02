@@ -100,4 +100,14 @@ describe("LaneHeader", () => {
     expect(out).toMatch(/<h2[^>]*><button[^>]*>Gene Wilder<\/button><\/h2>/);
     expect(out).not.toContain("href=");
   });
+
+  it("uses a shorter portrait for three or more profiles without shrinking padding or omitting label content", () => {
+    const out = html({ dense: true, summary: [{ text: "13 films with Pryor" }] });
+    expect(out).toContain("h-[90px] w-[60px]");
+    expect(out).toMatch(/data-lane-head-pin[^>]*class="[^"]*p-6/);
+    expect(out).toContain("Gene Wilder");
+    expect(out).toContain("1966–2005");
+    expect(out).toContain("13 films with Pryor");
+    expect(out).not.toContain("overflow-y-auto");
+  });
 });

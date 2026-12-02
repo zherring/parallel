@@ -334,8 +334,9 @@ export function Timeline({
     [entries, isCombined, lanes],
   );
 
-  // Several people share the viewport in two-row deck lanes. One person's page keeps its captioned card rows.
+  // Up to three people share the viewport in single-row deck lanes; further profiles scroll below them.
   const deck = !isCombined && !embed && people.length > 1;
+  const denseDeck = deck && trackLanes.length >= 3;
   // Measure only the viewport, not its contents: growing the lanes must not feed back into their available height.
   // Hidden tabs keep their last measurement until shown, when the observer measures the new viewport before paint.
   useLayoutEffect(() => {
@@ -393,10 +394,9 @@ export function Timeline({
       ? new Set(entries.filter((entry) => entry.shared).map((entry) => entry.film.id))
       : sharedAcrossLanes(trackLanes, today);
     // The row cap's packing (the Depth view's poster cap is the same function, at this default zoom), and the options to repack without it.
-    // Deck lanes spread collisions across two rows but never cap posters: "Show all films" changes nothing there.
-    const deckQuietIds = deck ? quietFilmIds(lanes, today) : new Set<number>();
+    // A deck lane keeps every poster in one row: "Show all films" changes nothing there.
     const { quietIds, optionsFor, capped } = deck
-      ? { quietIds: deckQuietIds, optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, { ...base, priorityIds, quietIds: deckQuietIds })) }
+      ? { quietIds: quietFilmIds(lanes, today), optionsFor: null, capped: trackLanes.map((lane) => deckFilms(lane.films, base)) }
       : packTrackLanes(trackLanes, lanes, priorityIds, base, today, embed ? { rows: embedRows, strict: true } : undefined);
     const overflow = capped.map(overflowCount);
     const items = trackLanes.map((lane, index) =>
@@ -894,7 +894,7 @@ export function Timeline({
       <div
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col",
-          isCombined || embed ? "[--lane-head:0px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
+          isCombined || embed ? "[--lane-head:0px]" : denseDeck ? "[--lane-head:144px] sm:[--lane-head:192px]" : deck ? "[--lane-head:144px] sm:[--lane-head:160px]" : "[--lane-head:84px] sm:[--lane-head:224px]",
         )}
       >
         {/*
@@ -1081,6 +1081,7 @@ export function Timeline({
                         // One person's row-based header stays under the compact page bar while the track scrolls.
                         pinTop={soloPage ? TRACK_TOP : undefined}
                         summary={deck ? laneSummaries[laneIndex] : undefined}
+                        dense={denseDeck}
                       />
                     )}
                     <div
@@ -1098,7 +1099,7 @@ export function Timeline({
                             {items.map((item) =>
                               item.overflow
                                 ? nodeFor(item, false)
-                                : cardFor(item, laneIndex, deck ? deckCardTop(boxes[laneIndex].height, item.row) : cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
+                                : cardFor(item, laneIndex, deck ? deckCardTop(boxes[laneIndex].height) : cardTopInLane(item.row, boxes[laneIndex].height), rolesOf(item.film.id)),
                             )}
                           </ol>
                           {/* The hovered, focused or open film's poster, in full and over the deck, in every lane that has the film. */}
@@ -1112,7 +1113,7 @@ export function Timeline({
                                   key={item.film.id}
                                   film={item.film}
                                   x={item.x}
-                                  top={deckCardTop(boxes[laneIndex].height, item.row)}
+                                  top={deckCardTop(boxes[laneIndex].height)}
                                   ring={tone === "lit" ? (palette ? MADE_TOGETHER_WHITE : "var(--lit)") : (layout.accents.get(item.film.id) ?? "var(--text-strong)")}
                                 />
                               );

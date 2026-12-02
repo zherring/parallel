@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { FACE_OFF, FOUR_PEOPLE, NO_INTERSECTION, PITT_AND_FINCHER, expect, test } from "./face-off";
 import { PIXEL, bar, heroBody, timeline, viewLink } from "./fixtures";
-import { DECK_LANE_HEIGHT, DECK_LANE_PADDING, DECK_ROW_GAP } from "../../src/lib/timeline-layout";
+import { DECK_LANE_HEIGHT, DECK_LANE_PADDING } from "../../src/lib/timeline-layout";
 
 /** A deck lane's minimum height (`DECK_LANE_HEIGHT`); extra room is shared equally by the lanes. */
 const LANE = DECK_LANE_HEIGHT;
@@ -94,13 +94,13 @@ test.describe("face-off", () => {
 
   for (const [label, path, count] of [["pitt-fincher", PITT_AND_FINCHER, 2], ["pitt-tarantino-fincher", FACE_OFF, 3]] as const) {
     for (const width of [1440, 390]) {
-      test(`${label}: two poster rows, generous equal padding and left-aligned labels at ${width}px`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 1100 });
+      test(`${label}: one poster row, generous equal padding and left-aligned labels at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
         await page.goto(`${path}?view=timeline`);
         const sections = timeline(page).locator("section");
         await expect(sections).toHaveCount(count);
-        await expect(timeline(page).locator('button[data-deck-row="1"]').first()).toBeAttached();
-        await expect(timeline(page).locator('button[data-deck-row="1"]:not([data-quiet])')).toHaveCount(0);
+        await expect(timeline(page).locator('li > button[data-deck-row="0"]').first()).toBeAttached();
+        await expect(timeline(page).locator('button[data-deck-row]:not([data-deck-row="0"])')).toHaveCount(0);
 
         for (const [index, section] of (await sections.all()).entries()) {
           const head = section.locator("[data-lane-head]");
@@ -125,30 +125,44 @@ test.describe("face-off", () => {
             return Math.abs(lane.y + lane.height - (dot.y + dot.height / 2) - DECK_LANE_PADDING);
           }).toBeLessThanOrEqual(1);
 
-          const upper = section.locator('li > button[data-deck-row="1"]');
-          if (await upper.count()) {
-            const top = (await upper.first().boundingBox())!;
-            const lower = (await section.locator('li > button[data-deck-row="0"]').first().boundingBox())!;
-            expect(lower.y - (top.y + top.height)).toBeCloseTo(DECK_ROW_GAP, 1);
-          }
+          const tops = await section.locator('li > button[data-deck-row="0"]').evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().top));
+          expect(new Set(tops).size).toBe(1);
         }
-        await shot(page, `two-row-${label}-${width}`);
+        await shot(page, `single-row-${label}-${width}`);
       });
     }
   }
 
-  test("hovering a poster in the extra row lifts it from that row rather than the baseline row", async ({ page }) => {
+  test("hovering a quiet poster lifts it above the single poster row", async ({ page }) => {
     await page.goto(`${PITT_AND_FINCHER}?view=timeline`);
-    const upper = timeline(page).locator('li > button[data-deck-row="1"]').first();
-    await upper.scrollIntoViewIfNeeded();
-    const id = await upper.getAttribute("data-film");
-    const poster = (await upper.boundingBox())!;
-    await upper.hover();
+    const card = timeline(page).locator('li > button[data-quiet]').first();
+    await card.scrollIntoViewIfNeeded();
+    const id = await card.getAttribute("data-film");
+    const poster = (await card.boundingBox())!;
+    await card.hover();
     const lift = timeline(page).locator(`[data-deck-lift="${id}"]`);
     await expect(lift).toHaveCount(1);
     const lifted = (await lift.boundingBox())!;
     expect(Math.abs(lifted.y - (poster.y - 11.76))).toBeLessThan(1);
-    await shot(page, "two-row-hover");
+    await shot(page, "single-row-hover");
+  });
+
+  test("all three profiles, their full labels and the single poster rows fit a standard desktop without vertical scrolling", async ({ page }) => {
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    await expectFittedLanes(page, 3);
+    await expect.poll(() => timeline(page).evaluate((scroller) => scroller.scrollHeight - scroller.clientHeight)).toBeLessThanOrEqual(1);
+    const header = (await bar(page).boundingBox())!;
+    const axis = (await timeline(page).locator("[data-axis]").boundingBox())!;
+    for (const section of await timeline(page).locator("section").all()) {
+      const lane = (await section.boundingBox())!;
+      expect(lane.y).toBeGreaterThanOrEqual(header.y + header.height);
+      expect(lane.y + lane.height).toBeLessThanOrEqual(axis.y + 1);
+      const label = (await section.locator("[data-lane-label]").boundingBox())!;
+      expect(label.y + label.height + DECK_LANE_PADDING).toBeLessThanOrEqual(lane.y + lane.height);
+      await expect(section.locator("[data-lane-head]")).toHaveCSS("overflow-y", "visible");
+      expect(await section.locator("[data-lane-head-pin]").evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    }
+    await shot(page, "single-row-trio-desktop-fit");
   });
 
   test("the stacked lane portrait opens the person's details and gets focus back when they close", async ({ page }) => {
@@ -185,11 +199,11 @@ test.describe("face-off", () => {
         const section = (await lane.boundingBox())!;
         const avatar = (await lane.locator("[data-lane-portrait]").boundingBox())!;
         expect(avatar.y - section.y).toBe(DECK_LANE_PADDING);
-        expect(avatar.width).toBe(80);
-        expect(avatar.height).toBe(120);
+        expect(avatar.width).toBe(60);
+        expect(avatar.height).toBe(90);
         const label = (await lane.locator("[data-lane-head] h2").boundingBox())!;
         expect(avatar.y + avatar.height).toBeLessThan(label.y);
-        expect((await lane.locator("[data-lane-head]").boundingBox())!.width).toBe(viewport.width >= 640 ? 160 : 144);
+        expect((await lane.locator("[data-lane-head]").boundingBox())!.width).toBe(viewport.width >= 640 ? 192 : 144);
         await expect(lane.locator("[data-lane-portrait] [data-treated-portrait]")).toHaveCount(1);
         // The portrait never shrinks; short screens scroll instead of letting labels overlap.
         const summary = lane.locator("[data-lane-summary]");
@@ -354,17 +368,18 @@ test.describe("face-off", () => {
     }
   });
 
-  for (const viewport of [{ width: 1440, height: 700 }, { width: 640, height: 600 }, { width: 390, height: 700 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1440, height: 700 }, { width: 640, height: 600 }, { width: 390, height: 700 }]) {
     test(`four-person labels fit their lanes without shrinking portraits at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`${FOUR_PEOPLE}?view=timeline`);
       const sections = timeline(page).locator("section");
       await expect(sections).toHaveCount(4);
+      await expect.poll(() => timeline(page).evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(1);
       for (const section of await sections.all()) {
         await section.locator("[data-lane-portrait]").scrollIntoViewIfNeeded();
         const portrait = (await section.locator("[data-lane-portrait]").boundingBox())!;
-        expect(portrait.width).toBe(80);
-        expect(portrait.height).toBe(120);
+        expect(portrait.width).toBe(60);
+        expect(portrait.height).toBe(90);
         await expect(section.locator("[data-lane-summary] li")).toHaveCount(3);
         await expect.poll(async () => {
           const label = (await section.locator("[data-lane-label]").boundingBox())!;
