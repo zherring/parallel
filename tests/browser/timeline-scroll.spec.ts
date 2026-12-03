@@ -1,4 +1,5 @@
 import { test, expect, collapseHero, openPeople, scrollState, timeline, viewLink, PEOPLE_PATH } from "./fixtures";
+import { DECK_LANE_HEIGHT, DECK_LANE_PADDING } from "../../src/lib/timeline-layout";
 
 // Activate the server-side fetch fixtures before any test navigates to a people page.
 test.beforeEach(async ({ next }) => { void next; });
@@ -8,21 +9,42 @@ async function expectNoVerticalScroll(track: ReturnType<typeof timeline>) {
   await expect.poll(async () => (await scrollState(track)).max).toBe(0);
   const heights = await track.locator("section").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().height));
   expect(heights).toHaveLength(2);
-    expect(heights[0]).toBeGreaterThanOrEqual(176);
+  expect(heights[0]).toBeGreaterThanOrEqual(DECK_LANE_HEIGHT);
   expect(heights[0]).toBeCloseTo(heights[1], 1);
   const gap = await track.evaluate((element) => {
     const axis = element.querySelector("[data-axis]")!.getBoundingClientRect();
     return element.getBoundingClientRect().bottom - axis.bottom;
   });
   expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  return heights;
 }
 
-test("a pair's lanes fill the screen without scrolling up or down, even in a short viewport", async ({ page }) => {
+test("a pair fits a desktop viewport and scrolls in a short one rather than shrinking or clipping its labels", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openPeople(page);
-  await expectNoVerticalScroll(timeline(page));
+  const track = timeline(page);
+  const desktopHeights = await expectNoVerticalScroll(track);
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await expect.poll(async () => (await scrollState(track)).max).toBeGreaterThan(0);
+  const shortHeights = await track.locator("section").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().height));
+  expect(shortHeights).toEqual(desktopHeights);
+  for (const lane of await track.locator("section").all()) {
+    const portrait = (await lane.locator("[data-lane-portrait]").boundingBox())!;
+    expect(portrait.width).toBe(80);
+    expect(portrait.height).toBe(120);
+    const label = (await lane.locator("[data-lane-label]").boundingBox())!;
+    const section = (await lane.boundingBox())!;
+    expect(label.y + label.height + DECK_LANE_PADDING).toBeLessThanOrEqual(section.y + section.height);
+  }
+  await track.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => track.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const last = (await track.locator("section").last().boundingBox())!;
+  const axis = (await track.locator("[data-axis]").boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(axis.y + 1);
 });
 
 test("a linked period, the first visit from the Table, and a manual zoom keep the lanes fitted to the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openPeople(page, "?from=2000&to=2019");
   await expectNoVerticalScroll(timeline(page));
   await page.goto(`${PEOPLE_PATH}?view=table`);
@@ -38,7 +60,7 @@ test("dragging empty track pans, while labels, film targets and custom controls 
   await openPeople(page);
   await collapseHero(page);
   const track = timeline(page);
-  // The lanes do not scroll up or down, so the drag is sideways. Isolate the target boundary from whichever film happens to sit under this point of the track.
+  // This drag is sideways. Isolate the target boundary from whichever film happens to sit under this point of the track.
   for (const markup of [
     '<div>Empty track</div>',
     '<label>Label</label>',
@@ -78,9 +100,9 @@ test("dragging empty track pans, while labels, film targets and custom controls 
 test("the Timeline is the whole screen under the bar, edge to edge: no box, no border, and the minimap pinned to the bottom of the viewport", async ({ page }) => {
   await openPeople(page);
   const track = timeline(page);
-  // The narrower stacked labels use 176px on a desktop, leaving more room for films.
+  // The pair's stacked labels use 160px on desktop, leaving more room for films.
   await expect(page.getByRole("complementary", { name: "People", exact: true })).toHaveCount(0);
-  await expect.poll(async () => (await scrollState(track)).inset).toBe(176);
+  await expect.poll(async () => (await scrollState(track)).inset).toBe(160);
   const viewport = page.viewportSize()!;
   const box = (await track.boundingBox())!;
   expect(box.x).toBe(0);
