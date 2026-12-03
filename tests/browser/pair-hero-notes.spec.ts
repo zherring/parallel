@@ -10,7 +10,7 @@ import { PEOPLE_PATH, test as scrollTest, bar, heroBody } from "./fixtures";
 
 /**
  * What the pair hero says beside the portraits, when the pair has no quote: its curated description, set with Wikipedia-style footnotes (the inline `[n]` markers are
- * small superscript links to the sources, which open in a new tab), and nothing at all for a pair that has no note of its own.
+ * small superscript links to the sources, which open in a new tab), or factual person introductions when there is no authored note. Only Films has a banner.
  *
  * Which pair shows its description depends on the data: the hero features a pair's first quote that fits whole before its description (`pickHeroNote`), and the
  * quotes are researched pair by pair (`clippings.json`), so a pair that had none yesterday has some today. So the pair of these specs is not named: it is the first curated pair
@@ -71,15 +71,13 @@ scrollTest.beforeEach(async ({ next }) => {
 
 const note = (page: Page) => heroBody(page).locator('[data-hero-note="description"]');
 
-/** The flat page reads ?view= after hydration: the Table's hero body moves out of the bar's band into the page then (a new element), so wait for that before measuring it. */
-const placed = (page: Page, view: string) => expect(bar(page)).toHaveAttribute("data-hero-placement", view === "?view=table" ? "page" : "band");
+const placed = (page: Page) => expect(bar(page)).toHaveAttribute("data-hero-placement", "band");
 
 test.describe("a pair whose hero shows its description", () => {
   test.skip(!SUBJECT, MISSING);
 
-  for (const view of ["", "?view=timeline", "?view=table", "?view=clippings", "?view=depth"]) {
+  for (const view of ["", "?view=depth"]) {
     test(`${view || "the plain address"}: the description shows when there is no quote, with a footnote for each marker, and no Sources disclosure`, async ({ page }) => {
-      // "?view=clippings" is not offered to a pair without quotes: it is the Timeline there, with the same hero.
       await page.goto(`${PAIR_PATH}${view}`);
       await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
       await expect(note(page)).toBeVisible();
@@ -128,7 +126,7 @@ test.describe("a pair whose hero shows its description", () => {
   }
 
   test("a footnote brightens on hover and on keyboard focus, and Tab reaches each in order", async ({ page }) => {
-    await page.goto(`${PAIR_PATH}?view=table`);
+    await page.goto(`${PAIR_PATH}?view=depth`);
     const links = note(page).locator("sup a[data-hero-citation]");
     const first = links.first();
     await expect(first).toBeVisible();
@@ -152,7 +150,7 @@ test.describe("a pair whose hero shows its description", () => {
   });
 
   test("a footnote opens its source in a new tab and leaves the page where it is", async ({ page }) => {
-    await page.goto(`${PAIR_PATH}?view=table`);
+    await page.goto(`${PAIR_PATH}?view=depth`);
     const link = note(page).locator("sup a[data-hero-citation]").first();
     const href = (await link.getAttribute("href"))!;
     const popupPromise = page.context().waitForEvent("page");
@@ -168,24 +166,32 @@ test.describe("a pair whose hero shows its description", () => {
   });
 });
 
-scrollTest("a pair with no quote, no description and no blurb has no note: the portraits and the chips are all the hero has under the names", async ({ page }) => {
-  await page.goto(PEOPLE_PATH);
+scrollTest("a pair with no authored note introduces each person with a role and their own notable films", async ({ page }) => {
+  await page.goto(`${PEOPLE_PATH}?view=depth`);
   await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
-  await expect(heroBody(page).locator("[data-hero-note]")).toHaveCount(0);
+  const fallback = heroBody(page).locator('[data-hero-note="people"]');
+  await expect(fallback).toBeVisible();
+  await expect(fallback.locator("li")).toHaveCount(2);
+  await expect(fallback.locator("li").first()).toContainText("Scroll Alpha, actor");
+  await expect(fallback.locator("li").first()).toContainText("Scroll Film 1000");
+  await expect(fallback.locator("li").nth(1)).toContainText("Scroll Beta, actor");
+  await expect(fallback.locator("li").nth(1)).toContainText("Scroll Film 2000");
   await expect(heroBody(page).locator("[data-hero-portrait]")).toHaveCount(2);
   await expect(heroBody(page).locator("[data-hero-chip]")).toHaveCount(3);
   await expect(heroBody(page).getByText("Sources")).toHaveCount(0);
+  await fallback.getByRole("button", { name: "Scroll Alpha", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Scroll Alpha", exact: true })).toBeVisible();
 });
 
 test.describe("at 390px wide", () => {
   test.skip(!SUBJECT, MISSING);
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  for (const view of ["?view=timeline", "?view=table", "?view=depth"]) {
+  for (const view of ["?view=depth"]) {
     test(`${view}: a description of about forty words is set whole and the hero is 360px tall at most before any scroll`, async ({ page }) => {
       await page.goto(`${PAIR_PATH}${view}`);
       await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
-      await placed(page, view);
+      await placed(page);
       await expect(note(page)).toBeVisible();
       // Whole: every word is there, no clamp or clip cuts it, and the citations are links on the screen.
       const state = await note(page).evaluate((element) => {
@@ -205,7 +211,7 @@ test.describe("at 390px wide", () => {
       expect(state.words).toBeLessThanOrEqual(45);
       expect(state.citations.length).toBeGreaterThan(0);
       expect(state.citations.every(Boolean)).toBe(true);
-      // The bar's band (Timeline, Films) or the body in the page under the bar (Table): no further down than 360px. The cap was 220px until the phone's hero was laid out for readability (upright
+       // The Films banner reaches no further down than 360px. The cap was 220px until the phone's hero was laid out for readability (upright
       // portraits at the left, the note in a column of its own at the right, the films underneath: ef2d86d); `pair-hero.spec.ts` holds the same 360px for a quote.
       const bottom = await page.evaluate(() => {
         const bottomOf = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().bottom;

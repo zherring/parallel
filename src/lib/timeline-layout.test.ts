@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_SLOT, connectionLegend, pairIndex } from "@/lib/connections";
+import { GROUP_SLOT, pairIndex } from "@/lib/connections";
 import { sharedFilms } from "@/lib/shared";
 import {
   AXIS_HEIGHT,
+  DECK_LANE_HEIGHT,
+  DECK_LANE_MAX_HEIGHT,
+  DECK_LANE_PADDING,
+  DECK_FITTED_LANES,
+  DECK_LEVELS,
+  deckCardTop,
+  deckFilms,
+  deckLevels,
+  stackDeckLanes,
   CARD_GAP,
   CARD_FROM_BOTTOM,
   CARD_HEIGHT,
@@ -1426,14 +1435,13 @@ describe("films that are not out yet", () => {
     expect(onTheDay.quietIds).toEqual(new Set([1, 3]));
   });
 
-  it("does not count an upcoming film in the legend of a 3-person page", () => {
+  it("does not connect an upcoming film on a 3-person page", () => {
     const layout = layOut([
       [released(1, "2001-05-01"), released(9, UPCOMING)],
       [released(1, "2001-05-01"), released(9, UPCOMING)],
       [released(1, "2001-05-01"), released(9, UPCOMING), released(7, "2010-01-01")],
     ]);
     expect(layout.connectors.map((c) => [c.filmId, c.kind])).toEqual([[1, "all"]]);
-    expect(connectionLegend(layout.connectors, 3)).toEqual([{ key: "all", slot: null, lanes: null, count: 1 }]);
     expect(layout.membership.has(9)).toBe(false);
   });
 
@@ -1509,5 +1517,72 @@ describe("pinchZoomStep", () => {
     expect(pinchZoomStep(70, 70)).toBe(72);
     expect(pinchZoomStep(72, 0)).toBe(72);
     expect(pinchZoomStep(72, Number.NaN)).toBe(72);
+  });
+});
+
+describe("deck lanes", () => {
+  const base = { pxPerYear: 72, axisStartYear: 1990 };
+  const films = [
+    { id: 1, releaseDate: "1995-01-01", voteCount: 10 },
+    { id: 2, releaseDate: "1995-02-01", voteCount: 9000 },
+    { id: 3, releaseDate: "1995-03-01", voteCount: 500 },
+  ];
+
+  it("keeps every film in a single poster row without dropping posters or changing release positions", () => {
+    const items = deckFilms(films, base);
+    expect(items.map((item) => item.film.id)).toEqual([1, 2, 3]);
+    expect(items.every((item) => !item.overflow && item.row === 0)).toBe(true);
+    expect(rowCount(items)).toBe(1);
+    for (const item of items) expect(item.x).toBe(xForDate({ ...base, pad: TRACK_PAD }, item.film.releaseDate));
+    expect(deckFilms([...films].reverse(), base)).toEqual(items);
+  });
+
+  it("puts the best-known film of a pile on top", () => {
+    const levels = deckLevels(deckFilms(films, base));
+    expect(levels.get(2)!).toBeGreaterThan(levels.get(3)!);
+    expect(levels.get(3)!).toBeGreaterThan(levels.get(1)!);
+    expect(Math.max(...levels.values())).toBeLessThanOrEqual(DECK_LEVELS);
+    expect(Math.min(...levels.values())).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reserves one full poster row and a consistently padded label", () => {
+    expect(stackDeckLanes(3)).toEqual([
+      { top: 0, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
+      { top: DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
+      { top: 2 * DECK_LANE_HEIGHT, height: DECK_LANE_HEIGHT, lineY: DECK_LANE_HEIGHT - DECK_LANE_PADDING },
+    ]);
+    expect(stackDeckLanes(3, 300)).toEqual(stackDeckLanes(3));
+    expect(deckCardTop(DECK_LANE_HEIGHT)).toBeGreaterThanOrEqual(DECK_LANE_PADDING);
+  });
+
+  it("caps spare lane height rather than stretching the gaps above posters, with a consistent baseline inset", () => {
+    const boxes = stackDeckLanes(3, 1200);
+    expect(boxes).toEqual([
+      { top: 0, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
+      { top: DECK_LANE_MAX_HEIGHT, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
+      { top: 2 * DECK_LANE_MAX_HEIGHT, height: DECK_LANE_MAX_HEIGHT, lineY: DECK_LANE_MAX_HEIGHT - DECK_LANE_PADDING },
+    ]);
+    expect(totalHeight(boxes)).toBe(3 * DECK_LANE_MAX_HEIGHT);
+    expect(deckCardTop(400)).toBe(264);
+    expect(nodeY(boxes[1]) - boxes[1].top - deckCardTop(boxes[1].height)).toBe(POSTER_HEIGHT + LINE_TO_CARD);
+    expect(stackDeckLanes(0, 600)).toEqual([]);
+  });
+
+  it("grows all lanes to fit the tallest measured label, without scaling posters", () => {
+    const boxes = stackDeckLanes(4, 600, 360);
+    expect(boxes.map((box) => box.height)).toEqual([360, 360, 360, 360]);
+    expect(boxes[3].top).toBe(1080);
+  });
+
+  it("fits three desktop lanes but gives a fourth the same lane height and lets the whole track scroll", () => {
+    expect(DECK_FITTED_LANES).toBe(3);
+    const trio = stackDeckLanes(3, 735, 160);
+    expect(trio.map((box) => box.height)).toEqual([208, 208, 208]);
+    expect(totalHeight(trio)).toBe(624);
+    const four = stackDeckLanes(4, 735, 160);
+    expect(four.map((box) => box.height)).toEqual([208, 208, 208, 208]);
+    expect(totalHeight(four)).toBe(832);
+    expect(totalHeight(stackDeckLanes(3, 603, 160))).toBe(603);
+    expect(totalHeight(stackDeckLanes(3, 535, 160))).toBeLessThanOrEqual(535);
   });
 });

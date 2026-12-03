@@ -6,7 +6,7 @@ const OTHER = "1+2+3";
 
 describe("prefsFor", () => {
   it("is the defaults for a page nothing was chosen on", () => {
-    expect(prefsFor(NO_HELD_PREFS, PAGE)).toEqual({ includeMinor: false, showAll: true, trackMode: "combined" });
+    expect(prefsFor(NO_HELD_PREFS, PAGE)).toEqual({ includeMinor: false, showAll: true, trackMode: "separate" });
     expect(prefsFor(NO_HELD_PREFS, PAGE)).toBe(DEFAULT_FILM_PREFS);
   });
 
@@ -19,14 +19,14 @@ describe("prefsFor", () => {
 
 describe("updatePrefs", () => {
   it("changes only what the patch names", () => {
-    let held: HeldPrefs = updatePrefs(NO_HELD_PREFS, PAGE, { trackMode: "separate" });
+    let held: HeldPrefs = updatePrefs(NO_HELD_PREFS, PAGE, { trackMode: "combined" });
     held = updatePrefs(held, PAGE, { includeMinor: true });
-    expect(prefsFor(held, PAGE)).toEqual({ includeMinor: true, showAll: true, trackMode: "separate" });
+    expect(prefsFor(held, PAGE)).toEqual({ includeMinor: true, showAll: true, trackMode: "combined" });
   });
 
   it("returns the very same object when nothing changes", () => {
     expect(updatePrefs(NO_HELD_PREFS, PAGE, {})).toBe(NO_HELD_PREFS);
-    expect(updatePrefs(NO_HELD_PREFS, PAGE, { includeMinor: false, trackMode: "combined" })).toBe(NO_HELD_PREFS);
+    expect(updatePrefs(NO_HELD_PREFS, PAGE, { includeMinor: false, trackMode: "separate" })).toBe(NO_HELD_PREFS);
     const held = updatePrefs(NO_HELD_PREFS, PAGE, { showAll: false });
     expect(updatePrefs(held, PAGE, { showAll: false })).toBe(held);
     // Showing every film is what a page starts with: choosing it is no change.
@@ -34,9 +34,9 @@ describe("updatePrefs", () => {
   });
 
   it("starts a different page over from the defaults, forgetting the first page's choices", () => {
-    const held = updatePrefs(NO_HELD_PREFS, PAGE, { includeMinor: true, showAll: false, trackMode: "separate" });
+    const held = updatePrefs(NO_HELD_PREFS, PAGE, { includeMinor: true, showAll: false, trackMode: "combined" });
     const other = updatePrefs(held, OTHER, { showAll: false });
-    expect(prefsFor(other, OTHER)).toEqual({ includeMinor: false, showAll: false, trackMode: "combined" });
+    expect(prefsFor(other, OTHER)).toEqual({ includeMinor: false, showAll: false, trackMode: "separate" });
     expect(prefsFor(other, PAGE)).toBe(DEFAULT_FILM_PREFS);
   });
 
@@ -55,9 +55,13 @@ describe("updatePrefs", () => {
 
 describe("effectiveTrackMode", () => {
   it("is the combined track whatever was held while the lanes are parked", () => {
-    expect(LANES_ENABLED).toBe(false);
-    expect(effectiveTrackMode("combined")).toBe("combined");
-    expect(effectiveTrackMode("separate")).toBe("combined");
+    expect(effectiveTrackMode("combined", false)).toBe("combined");
+    expect(effectiveTrackMode("separate", false)).toBe("combined");
+  });
+
+  it("draws lanes by default", () => {
+    expect(LANES_ENABLED).toBe(true);
+    expect(effectiveTrackMode(DEFAULT_FILM_PREFS.trackMode)).toBe("separate");
   });
 
   it("honours the mode asked for once the lanes are turned on", () => {

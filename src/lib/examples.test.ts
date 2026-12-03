@@ -108,9 +108,10 @@ describe("examples.generated.json", () => {
   });
 
   it("has a photo and enough shared films for everyone", () => {
-    for (const entry of Object.values(data)) {
+    for (const [key, entry] of Object.entries(data)) {
       expect(Number.isInteger(entry.sharedCount)).toBe(true);
-      expect(entry.sharedCount).toBeGreaterThanOrEqual(MIN_SHARED_FILMS);
+      const source = EXAMPLE_PAIRINGS.find((pairing) => pairingKey(pairing) === key)!;
+      expect(entry.sharedCount).toBeGreaterThanOrEqual(source.minimumSharedFilms ?? MIN_SHARED_FILMS);
       for (const person of entry.people) expect(person.profilePath).toMatch(/^\/[\w-]+\.(jpg|png)$/);
     }
   });
@@ -118,7 +119,8 @@ describe("examples.generated.json", () => {
   it("has the hero posters for every pairing: three to five distinct films with a poster, oldest first", () => {
     for (const [key, entry] of Object.entries(data)) {
       const count = entry.posters.length;
-      expect(count, `posters for ${key}; run npm run examples:refresh`).toBeGreaterThanOrEqual(HERO_POSTER_MIN);
+      const source = EXAMPLE_PAIRINGS.find((pairing) => pairingKey(pairing) === key)!;
+      expect(count, `posters for ${key}; run npm run examples:refresh`).toBeGreaterThanOrEqual(Math.min(source.minimumSharedFilms ?? HERO_POSTER_MIN, HERO_POSTER_MIN));
       expect(count, `posters for ${key}; run npm run examples:refresh`).toBeLessThanOrEqual(HERO_POSTER_COUNT);
       expect(count, `${key} cannot show more posters than it has films`).toBeLessThanOrEqual(entry.sharedCount);
       for (const poster of entry.posters) {

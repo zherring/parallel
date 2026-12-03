@@ -1,7 +1,7 @@
 import type { Locator, Page } from "next/experimental/testmode/playwright";
 import { test as base, expect } from "next/experimental/testmode/playwright";
 import type { RawCastCredit, RawCrewCredit } from "../../src/lib/tmdb-types";
-import { PIXEL, bar, collapseHero, heroBody, timeline } from "./fixtures";
+import { PIXEL, bar, heroBody, timeline } from "./fixtures";
 
 /**
  * The masthead of a page of one person: the pair hero's own component and layout with one portrait. Their name and portrait open their details; under the name their
@@ -167,7 +167,7 @@ async function hydrated(page: Page) {
 
 async function openView(page: Page, path: string, view: string) {
   await page.goto(`${path}?view=${view}`);
-  await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
+  await expect(bar(page)).toHaveAttribute("data-hero", view === "depth" ? "expanded" : "collapsed");
   await hydrated(page);
 }
 
@@ -188,8 +188,8 @@ const mastheadBottom = async (page: Page) => Math.max(bottomOf(await box(bar(pag
 test.describe("at 1440px wide", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the Timeline opens on a masthead: name, roles and years, one portrait, the best-known films, and the start of the biography; it is clear of the bar", async ({ page }) => {
-    await openView(page, SOLO, "timeline");
+  test("Films opens on a masthead: name, roles and years, one portrait, the best-known films, and the start of the biography; it is clear of the bar", async ({ page }) => {
+    await openView(page, SOLO, "depth");
 
     // The name, a button that opens their details, and the line under it: main role, the years they were active and the count the table lists, in capitals.
     const heading = bar(page).locator("[data-pair-title]");
@@ -228,12 +228,12 @@ test.describe("at 1440px wide", () => {
     await expect(pill(page)).toBeHidden();
   });
 
-  test("the pill shows only once the masthead has collapsed, and the lane header's name is under the bar then", async ({ page }) => {
+  test("Timeline opens with the people pill and its lane header clear of the compact bar, without a masthead", async ({ page }) => {
     await openView(page, SOLO, "timeline");
-    await expect(bar(page).locator("[data-pair-title]")).toBeVisible();
-    await collapseHero(page);
     await expect(pill(page)).toBeVisible();
     await expect(bar(page).locator("[data-pair-title]")).toBeHidden();
+    await expect(heroBody(page)).toHaveCount(0);
+    await expect(page.locator("[data-hero-band]")).toHaveCount(0);
     // The body eases shut over 300ms: the bar is the compact one when it has.
     await expect.poll(async () => (await box(bar(page))).height).toBeLessThanOrEqual(64);
 
@@ -247,19 +247,19 @@ test.describe("at 1440px wide", () => {
     for (const control of await controlBoxes(page)) expect(intersects(control, spot)).toBe(false);
   });
 
-  test("the biography is said once: the masthead has it, the lane header does not", async ({ page }) => {
+  test("Timeline leaves biography details out of the track", async ({ page }) => {
     await openView(page, SOLO, "timeline");
     await expect(page.locator("[data-lane-head]")).toHaveCount(1);
     await expect(page.locator("[data-lane-head] [data-person-bio]")).toHaveCount(0);
     await expect(page.locator("[data-person-bio]")).toHaveCount(0);
-    await expect(page.getByText(SENTENCES[0])).toHaveCount(1);
+    await expect(page.getByText(SENTENCES[0])).toHaveCount(0);
     // The lane header still names the person, with the roles and the years.
     await expect(page.locator("[data-lane-head]")).toContainText("Solo Masthead");
     await expect(page.locator("[data-lane-head]")).toContainText("first film 1990");
   });
 
   test("More opens the person panel, which has all of the biography, and hands focus back to More", async ({ page }) => {
-    await openView(page, SOLO, "timeline");
+    await openView(page, SOLO, "depth");
     await more(page).click();
     const dialog = panel(page);
     await expect(dialog).toBeVisible();
@@ -271,7 +271,7 @@ test.describe("at 1440px wide", () => {
   });
 
   test("the name and the portrait open the panel too, as everywhere else", async ({ page }) => {
-    await openView(page, SOLO, "timeline");
+    await openView(page, SOLO, "depth");
     await bar(page).locator("[data-pair-title]").getByRole("button", { name: "Solo Masthead", exact: true }).click();
     await expect(panel(page)).toBeVisible();
     await page.keyboard.press("Escape");
@@ -280,12 +280,17 @@ test.describe("at 1440px wide", () => {
     await expect(panel(page)).toBeVisible();
   });
 
-  test("the Table and Films have the same masthead, and every view opens at its start", async ({ page }) => {
+  test("only Films has a masthead, and every view opens at its start", async ({ page }) => {
     for (const view of ["table", "depth"]) {
       await openView(page, SOLO, view);
-      await expect(note(page)).toBeVisible();
-      await expect(chips(page).first()).toContainText(title(FAME[0]));
-      await expect(bar(page).locator("[data-pair-subtitle]")).toHaveText(`Actor · 1990–2008 · ${FILM_COUNT} films`);
+      if (view === "depth") {
+        await expect(note(page)).toBeVisible();
+        await expect(chips(page).first()).toContainText(title(FAME[0]));
+        await expect(bar(page).locator("[data-pair-subtitle]")).toHaveText(`Actor · 1990–2008 · ${FILM_COUNT} films`);
+      } else {
+        await expect(heroBody(page)).toHaveCount(0);
+        await expect(pill(page)).toBeVisible();
+      }
       const start = await page.evaluate(() => ({ window: window.scrollY, scene: document.querySelector("[data-depth-scene]")?.scrollTop ?? 0 }));
       expect(start).toEqual({ window: 0, scene: 0 });
     }
@@ -295,7 +300,7 @@ test.describe("at 1440px wide", () => {
   });
 
   test("a person with no biography has no note, no More, and no space left for them", async ({ page }) => {
-    await openView(page, QUIET, "timeline");
+    await openView(page, QUIET, "depth");
     await expect(heroBody(page).locator("[data-hero-note]")).toHaveCount(0);
     await expect(heroBody(page).locator("[data-person-more]")).toHaveCount(0);
     await expect(heroBody(page).locator("[data-hero-portrait]")).toHaveCount(1);
@@ -312,7 +317,7 @@ test.describe("the chips at 1440px wide, and as the window changes", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("a desktop has room for three chips, whole or cut at the chip's own 16rem, and the rest is in '+N more'", async ({ page }) => {
-    await openView(page, LONG, "timeline");
+    await openView(page, LONG, "depth");
     const line = await chipLine(page);
     expect(line).toMatchObject({ chips: 3, mores: 1, moreCount: LONG_COUNT - 3, tops: [expect.any(Number)], cutOff: false, scrolls: false });
     // The longest title is cut by the chip's maximum width, and keeps more than ten characters of it.
@@ -322,7 +327,7 @@ test.describe("the chips at 1440px wide, and as the window changes", () => {
   });
 
   test("the count follows the window: one or two chips when it narrows to a phone, three again when it widens, and the films add up each time", async ({ page }) => {
-    await openView(page, LONG, "timeline");
+    await openView(page, LONG, "depth");
     await expect(chips(page)).toHaveCount(3);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(async () => (await chipLine(page)).chips).toBeLessThanOrEqual(2);
@@ -337,7 +342,7 @@ test.describe("the chips at 1440px wide, and as the window changes", () => {
   });
 
   test("+N more opens every film and hands focus to the first one it added, whatever the count on the line was", async ({ page }) => {
-    await openView(page, LONG, "timeline");
+    await openView(page, LONG, "depth");
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(async () => (await chipLine(page)).chips).toBeLessThanOrEqual(2);
     const before = (await chipLine(page)).chips;
@@ -351,7 +356,7 @@ test.describe("the chips at 1440px wide, and as the window changes", () => {
 test.describe("at 390px wide", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  for (const view of ["timeline", "table", "depth"]) {
+  for (const view of ["depth"]) {
     test(`${view}: the masthead keeps the readable biography beside the portrait, whole and with More on the screen`, async ({ page }) => {
       await openView(page, SOLO, view);
       await expect(note(page)).toBeVisible();
@@ -374,22 +379,24 @@ test.describe("at 390px wide", () => {
   }
 
   test("the masthead of a person with no biography is shorter: the note's space is not kept", async ({ page }) => {
-    await openView(page, SOLO, "timeline");
+    await openView(page, SOLO, "depth");
     const withNote = await mastheadBottom(page);
-    await openView(page, QUIET, "timeline");
+    await openView(page, QUIET, "depth");
     const without = await mastheadBottom(page);
     expect(without).toBeLessThan(withNote);
   });
 
   test("More opens the panel on a phone too", async ({ page }) => {
-    await openView(page, SOLO, "table");
+    await openView(page, SOLO, "depth");
     await more(page).tap();
     await expect(panel(page)).toBeVisible();
   });
 
-  test("the lane header's name is under the bar on a phone, collapsed", async ({ page }) => {
+  test("Timeline opens compact on a phone, with the lane header's name under the bar", async ({ page }) => {
     await openView(page, SOLO, "timeline");
-    await collapseHero(page);
+    await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+    await expect(pill(page)).toBeVisible();
+    await expect(heroBody(page)).toHaveCount(0);
     await expect.poll(async () => (await box(bar(page))).height).toBeLessThanOrEqual(64);
     const barBox = await box(bar(page));
     const name = await box(page.locator("[data-lane-head] h2"));
@@ -400,7 +407,7 @@ test.describe("at 390px wide", () => {
     [SOLO, FILM_COUNT],
     [LONG, LONG_COUNT],
   ] as const) {
-    for (const view of ["timeline", "table", "depth"]) {
+    for (const view of ["depth"]) {
       test(`${path === LONG ? "long titles" : "short titles"}, ${view}: the chips on the line are whole, one line with '+N more', every film is on it or in the count, and the masthead is 360px at most`, async ({ page }) => {
         await openView(page, path, view);
         await expect(note(page)).toBeVisible();
@@ -420,7 +427,7 @@ test.describe("at 390px wide", () => {
   }
 
   test("long titles at 390: one chip with its title cut at the end, which keeps the first twenty characters or so, and '+7 more'", async ({ page }) => {
-    await openView(page, LONG, "timeline");
+    await openView(page, LONG, "depth");
     const line = await chipLine(page);
     expect(line.chips).toBe(1);
     expect(line.moreCount).toBe(LONG_COUNT - 1);
@@ -429,7 +436,7 @@ test.describe("at 390px wide", () => {
   });
 
   test("More is on the last line of the biography, with its last word, never alone under the portrait, however long the text is", async ({ page }) => {
-    await openView(page, SOLO, "table");
+    await openView(page, SOLO, "depth");
     await expect(note(page)).toBeVisible();
     // Cut the text a word at a time (the page is only looked at, not changed), so that the last line takes every length from one word to a full one: the lengths at which More does
     // not fit after the last word are the ones that used to put it on a line of its own.
@@ -463,8 +470,8 @@ test.describe("at 390px wide", () => {
 test.describe("at 390px wide, before the page is live", () => {
   test.use({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
 
-  test("the page the server sends already has the phone's line: one chip and '+N more', on one line, and the count is right", async ({ page }) => {
-    await page.goto(`${LONG}?view=table`);
+  test("Films' server HTML already has the phone's chip line and the right count before hydration", async ({ page }) => {
+    await page.goto(`${LONG}?view=depth`);
     const line = await chipLine(page);
     expect(line).toMatchObject({ chips: 1, mores: 1, moreCount: LONG_COUNT - 1, tops: [expect.any(Number)], cutOff: false, scrolls: false, pageScrolls: false });
     expect(line.kept[0]).toBeGreaterThanOrEqual(10);

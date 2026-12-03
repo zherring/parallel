@@ -84,7 +84,8 @@ const navigation = (page: Page) =>
 const pillLabel = (page: Page) => page.locator("[data-people-pill] button[aria-label^='People on this page']");
 const filmPanel = (page: Page) => page.getByRole("dialog", { name: "Stage Film", exact: true });
 const peopleDialog = (page: Page) => page.getByRole("dialog", { name: "People", exact: true });
-const openFilm = (page: Page) => page.getByRole("button", { name: /^Stage Film, 2010\./ }).click();
+// The film has a card in each person's lane: the first is as good as the other.
+const openFilm = (page: Page) => page.getByRole("button", { name: /^Stage Film, 2010\./ }).first().click();
 
 test.describe("the film panel", () => {
   for (const how of ["Escape", "the close button", "a press outside it"] as const) {
@@ -118,7 +119,7 @@ test.describe("the film panel", () => {
       else await page.mouse.click(120, 300);
 
       // Focus went back to what opened the panel first; the navigation comes after (and its page is a new one).
-      await expect(page.getByRole("button", { name: /^Stage Film, 2010\./ })).toBeFocused();
+      await expect(page.getByRole("button", { name: /^Stage Film, 2010\./ }).first()).toBeFocused();
       await expect(page).toHaveURL(WITH_GAMMA);
       await expect(pillLabel(page)).toHaveAttribute("aria-label", /Stage Gamma/);
       expect(await navigation(page)).toEqual({ marker: "the same document", pushes: [WITH_GAMMA] });

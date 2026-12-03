@@ -6,6 +6,7 @@ import type { PillPerson } from "@/components/depth/people-pill";
 import { TreatedPortrait } from "@/components/treated-portrait";
 import { cn } from "@/components/timeline/cn";
 import { PersonBio } from "@/components/timeline/person-bio";
+import { HeroPeopleNoteBlock } from "./hero-people-note";
 import { splitCitations } from "@/lib/citations";
 import { CHIP_LIMIT, fitChipCount, splitLastWord, visibleChips, type HeroChip, type HeroNote } from "@/lib/pair-hero";
 import { personColor } from "@/lib/person-colors";
@@ -203,6 +204,7 @@ function HeroNoteBlock({
   person,
   onOpenPerson,
 }: Pick<PairHeroBodyProps, "quoteHref" | "onQuoteClick" | "onOpenPerson"> & { note: HeroNote; person: PersonSummary | undefined }) {
+  if (note.kind === "people") return <HeroPeopleNoteBlock note={note} onOpenPerson={onOpenPerson} />;
   if (note.kind === "bio") {
     // The start of the biography, in whole sentences, and a More that opens the person's panel, which has all of it. The button is in the line, after the last word, so that it takes no line of
     // its own: it is an atomic box, a place a line may break before, so the last word and the button are set in a span that does not break, and wrap together if they must.

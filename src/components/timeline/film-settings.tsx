@@ -19,11 +19,19 @@ interface FilmSettingsProps {
   onIncludeMinorChange: (checked: boolean) => void;
   /** The sentence to announce, politely, after the minor-credits checkbox changes (e.g. "Showing 43 films together"). */
   message: string;
+  /**
+   * The page has several people: their flat Timeline is deck lanes, where every film has a poster whatever this says, so "Show all films" is about
+   * Films (the Depth view) alone, and its hint says so. One person's Timeline still has rows that it adds to.
+   */
+  filmsOnly?: boolean;
 }
+
+/** What "Show all films" says it does on a page of several people (see `filmsOnly`). */
+export const FILMS_ONLY_HINT = "Give every film a poster in Films. The Timeline always shows them all.";
 
 /** Native, independently controlled checkboxes shared by either placement of the gear. */
 export function FilmSettingsOptions({
-  showAll, onShowAllChange, includeMinor, onIncludeMinorChange, message, posterHintId,
+  showAll, onShowAllChange, includeMinor, onIncludeMinorChange, message, filmsOnly = false, posterHintId,
 }: FilmSettingsProps & { posterHintId: string }) {
   // The live region is always in the DOM, so that it exists before its text changes; the text
   // waits for a change to the minor-credits checkbox, whose effect is usually out of sight.
@@ -34,7 +42,7 @@ export function FilmSettingsOptions({
         <input type="checkbox" aria-label="Show all films" aria-describedby={posterHintId} checked={showAll} onChange={(event) => onShowAllChange(event.target.checked)} className="mt-0.5 size-4 shrink-0 cursor-pointer accent-accent-green" />
         <span>
           <span className="text-strong">Show all films</span>
-          <span id={posterHintId} className="mt-0.5 block text-xs text-muted">Give every film a poster, adding rows as needed.</span>
+          <span id={posterHintId} className="mt-0.5 block text-xs text-muted">{filmsOnly ? FILMS_ONLY_HINT : "Give every film a poster, adding rows as needed."}</span>
         </span>
       </label>
       <label className="flex cursor-pointer items-start gap-2.5">
@@ -73,7 +81,7 @@ const fromBottom = (): SheetEdge => "bottom";
  * page and takes its presses, so it is modal in full: the page behind is inert and does not scroll, Tab stays in the sheet, and focus goes back to the gear.
  */
 export function FilmSettings({
-  showAll, onShowAllChange, includeMinor, onIncludeMinorChange, message,
+  showAll, onShowAllChange, includeMinor, onIncludeMinorChange, message, filmsOnly,
   label = "Film settings", buttonClassName, buttonRef: sharedButtonRef, scrollable = true, before, after,
 }: FilmSettingsPopupProps) {
   const [open, setOpen] = useState(false);
@@ -256,6 +264,7 @@ export function FilmSettings({
             includeMinor={includeMinor}
             onIncludeMinorChange={onIncludeMinorChange}
             message={message}
+            filmsOnly={filmsOnly}
             posterHintId={`${panelId}-posters`}
           />
           {after}

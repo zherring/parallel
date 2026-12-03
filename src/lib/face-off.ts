@@ -1,0 +1,74 @@
+/**
+ * The face-off: three people, one of whom (the hub) worked with each of the other two (the sides). The hub's lane is
+ * drawn between the sides', so the films made with one side connect upward and the films made with the other connect
+ * downward, and the hub's body of work reads as two collaborations side by side: Brad Pitt between Quentin Tarantino
+ * and David Fincher.
+ *
+ * The hub is found from the canonical shared-film lists, never from the order of the address: the person whose weaker
+ * collaboration is the strongest of the three. Credit and release filtering belong to `shared.ts`, as for the Table.
+ */
+
+import type { PairShared } from "@/lib/shared";
+
+export interface FaceOffLane {
+  person: { id: number };
+  films: readonly { id: number; releaseDate: string; year: number }[];
+}
+
+export interface FaceOff {
+  /** The person in the middle: the one who worked with both of the others. */
+  hubId: number;
+  /** The other two, in the order they were given: the first is drawn above the hub, the second below. */
+  sideIds: [number, number];
+}
+
+/** Look up a canonical pair regardless of address/lane order. */
+export function sharedPair(pairs: readonly PairShared[], a: number, b: number): PairShared | undefined {
+  return pairs.find((pair) => (pair.a === a && pair.b === b) || (pair.a === b && pair.b === a));
+}
+
+/**
+ * The face-off of exactly three lanes, or null when there is none: fewer or more people, or nobody who has a released
+ * film with each of the other two. Among several candidates (all three have worked with each other) the hub is the one
+ * whose smaller collaboration is the largest, then the one with the most films with the others in all, then the first given.
+ */
+export function faceOff(lanes: readonly FaceOffLane[], shared: readonly PairShared[]): FaceOff | null {
+  if (lanes.length !== 3) return null;
+  const count = (i: number, j: number) => sharedPair(shared, lanes[i].person.id, lanes[j].person.id)?.films.length ?? 0;
+  const pairs = [count(0, 1), count(0, 2), count(1, 2)];
+  // What each person has with the other two.
+  const withOthers: [number, number][] = [
+    [pairs[0], pairs[1]],
+    [pairs[0], pairs[2]],
+    [pairs[1], pairs[2]],
+  ];
+  let hub = -1;
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = withOthers[i];
+    if (Math.min(a, b) === 0) continue;
+    if (hub === -1) {
+      hub = i;
+      continue;
+    }
+    const [bestA, bestB] = withOthers[hub];
+    const weaker = Math.min(a, b) - Math.min(bestA, bestB);
+    if (weaker > 0 || (weaker === 0 && a + b > bestA + bestB)) hub = i;
+  }
+  if (hub === -1) return null;
+  const sides = [0, 1, 2].filter((i) => i !== hub);
+  return { hubId: lanes[hub].person.id, sideIds: [lanes[sides[0]].person.id, lanes[sides[1]].person.id] };
+}
+
+/** The lanes in the order a face-off draws them: a side, the hub, the other side. Without a face-off, as given. */
+export function faceOffOrder<L extends FaceOffLane>(lanes: readonly L[], face: FaceOff | null): L[] {
+  if (!face) return [...lanes];
+  const byId = new Map(lanes.map((lane) => [lane.person.id, lane]));
+  const ordered = [face.sideIds[0], face.hubId, face.sideIds[1]].map((id) => byId.get(id));
+  return ordered.every((lane) => lane !== undefined) ? (ordered as L[]) : [...lanes];
+}
+
+/** A compact count and collaborator, without dates: the timeline already carries the years. */
+export function togetherSummary(count: number, name: string): string {
+  if (count === 0) return `No films with ${name}`;
+  return `${count} ${count === 1 ? "film" : "films"} with ${name}`;
+}

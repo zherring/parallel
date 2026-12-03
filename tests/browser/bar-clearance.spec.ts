@@ -1,7 +1,7 @@
 import type { Locator, Page } from "next/experimental/testmode/playwright";
 import { test as base, expect } from "next/experimental/testmode/playwright";
 import type { RawCastCredit } from "../../src/lib/tmdb-types";
-import { PIXEL, bar, collapseHero, heroBody, timeline } from "./fixtures";
+import { PIXEL, bar, heroBody, timeline } from "./fixtures";
 
 /**
  * The page bar never covers content. It is fixed over the top of the screen, so what the page puts under it has to start clear of it, or be pinned clear of it:
@@ -101,11 +101,11 @@ for (const [width, height] of [
 
     test("the lane header's name and years are under the page bar at the track's baseline and scrolled to its top, never under the bar", async ({ page }) => {
       await page.goto(`${SOLO}?view=timeline`);
-      await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
+      await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
       // The lane is taller than the screen: the track scrolls down as well as sideways, and opens at the baseline (the bottom).
-      const state = await timeline(page).evaluate((element) => ({ scrolls: element.scrollHeight > element.clientHeight + 1, atBottom: element.scrollTop + element.clientHeight >= element.scrollHeight - 1 }));
-      expect(state).toEqual({ scrolls: true, atBottom: true });
-      await collapseHero(page);
+      // The collapsed attribute is in server HTML too; wait for hydration to place the track before checking its opening position.
+      await expect.poll(() => timeline(page).evaluate((element) => ({ scrolls: element.scrollHeight > element.clientHeight + 1, atBottom: element.scrollTop + element.clientHeight >= element.scrollHeight - 1 })))
+        .toEqual({ scrolls: true, atBottom: true });
       // The body eases shut over 300ms: the bar is the compact one (a row of controls, about 60px) when it has.
       await expect.poll(async () => (await box(bar(page))).height).toBeLessThanOrEqual(64);
 
@@ -130,12 +130,16 @@ test.describe("a page of three people", () => {
   test.describe("at 1440px wide", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    for (const view of ["timeline", "table", "depth"]) {
-      test(`${view}: the hero's body does not overlap the bar's controls, expanded`, async ({ page }) => {
+    for (const view of ["table", "depth"]) {
+      test(`${view}: ${view === "table" ? "the header stays compact without a banner" : "the banner clears the bar's controls"}`, async ({ page }) => {
         await page.goto(`${TRIO}?view=${view}`);
+        if (view === "table") {
+          await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+          await expect(heroBody(page)).toHaveCount(0);
+          return;
+        }
         await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
-        // The flat page reads ?view= after hydration: wait for the Table's body to move out of the band before measuring it.
-        await expect(bar(page)).toHaveAttribute("data-hero-placement", view === "table" ? "page" : "band");
+        await expect(bar(page)).toHaveAttribute("data-hero-placement", "band");
         await expect(heroBody(page)).toBeVisible();
         const body = await box(heroBody(page));
         const controls = await controlBoxes(page);
@@ -148,20 +152,20 @@ test.describe("a page of three people", () => {
   test.describe("at 390px wide", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    for (const view of ["timeline", "table", "depth"]) {
-      test(`${view}: three long names wrap in the title, and the hero's body starts under the title, not under the bar`, async ({ page }) => {
+    for (const view of ["table", "depth"]) {
+      test(`${view}: ${view === "table" ? "three long names stay in the compact header" : "three long names wrap above the banner body"}`, async ({ page }) => {
         await page.goto(`${TRIO}?view=${view}`);
+        if (view === "table") {
+          await expect(bar(page)).toHaveAttribute("data-hero", "collapsed");
+          await expect(heroBody(page)).toHaveCount(0);
+          await expect.poll(async () => (await box(bar(page))).height).toBeLessThanOrEqual(64);
+          return;
+        }
         await expect(bar(page)).toHaveAttribute("data-hero", "expanded");
         // The title is taller than the compact bar (46px and its 12px of padding): it wraps.
         const title = await box(page.locator("[data-pair-title]"));
         expect(title.height).toBeGreaterThan(60);
-        if (view === "table") {
-          // The Table's body is in the page, whose top is under the bar once the live page has measured the title (the bar is what is fixed, so the page cannot know before).
-          await expect.poll(async () => (await box(heroBody(page))).y - bottomOf(await box(bar(page)))).toBeGreaterThanOrEqual(0);
-        } else {
-          // The Timeline's and Films' body is in the bar's band, under the title in the bar's own flow.
-          expect((await box(heroBody(page))).y).toBeGreaterThanOrEqual(bottomOf(title));
-        }
+        expect((await box(heroBody(page))).y).toBeGreaterThanOrEqual(bottomOf(title));
         const body = await box(heroBody(page));
         const controls = await controlBoxes(page);
         expect(controls.length).toBeGreaterThan(2);

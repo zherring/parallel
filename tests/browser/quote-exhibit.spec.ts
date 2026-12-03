@@ -191,7 +191,7 @@ for (const width of [1440, 390]) {
     }
     await expect(deck(page)).toHaveCount(0);
     await expect(bar).toBeVisible();
-    await expect(page.locator("[data-hero-body]")).toBeVisible();
+    await expect(page.locator("[data-hero-body]")).toHaveCount(0);
     await expect(page).toHaveURL(/view=table/);
   });
 }

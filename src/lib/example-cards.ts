@@ -25,7 +25,7 @@ export interface ExampleCardData {
 /** Whether an entry has the timeline's years in the shape `npm run examples:refresh` writes now (`own`, a list per person, and `together`); an older JSON has `span`, or nothing. */
 function hasYears(entry: GeneratedPairing): boolean {
   const years: Partial<GeneratedPairing["years"]> | undefined = entry.years;
-  return Array.isArray(years?.own) && years.own.every(Array.isArray) && Array.isArray(years.together);
+  return Array.isArray(years?.own) && years.own.length === entry.people.length && years.own.every(Array.isArray) && Array.isArray(years.together);
 }
 
 export interface GenreSection {
@@ -87,7 +87,7 @@ export function buildGenreSections(
     }
     const card: ExampleCardData = {
       genre: pairing.genre,
-      href: pairingHref(entry),
+      href: `${pairingHref(entry)}${entry.people.length > 2 ? "?view=timeline" : ""}`,
       blurb: pairing.blurb,
       sharedCount: entry.sharedCount,
       people: entry.people,

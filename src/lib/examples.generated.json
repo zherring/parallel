@@ -6220,5 +6220,69 @@
         "year": 2010
       }
     ]
+  },
+  "138+287+7467": {
+    "sharedCount": 1,
+    "years": {
+      "own": [
+        [1989, 3, 1, 1, 0, 1, 0, 0, 1, 1, 1, 4, 1, 1, 3, 0, 0, 0, 2, 2, 1, 0, 3, 4, 3, 4, 0],
+        [1988, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 2, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 3, 0, 0, 0, 0, 2, 1, 0, 1],
+        [1985, 7, 3, 2, 2, 3, 5, 1, 2, 1, 3, 6, 2, 1]
+      ],
+      "together": [2026]
+    },
+    "people": [
+      {
+        "id": 138,
+        "name": "Quentin Tarantino",
+        "profilePath": "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg"
+      },
+      {
+        "id": 287,
+        "name": "Brad Pitt",
+        "profilePath": "/ajNaPmXVVMJFg9GWmu6MJzTaXdV.jpg"
+      },
+      {
+        "id": 7467,
+        "name": "David Fincher",
+        "profilePath": "/tpEczFclQZeKAiCeKZZ0adRvtfz.jpg"
+      }
+    ],
+    "posters": [
+      {
+        "path": "/thX8Rs7nfgmPHfCgjoFuRovy49l.jpg",
+        "title": "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH",
+        "year": 2026
+      }
+    ]
+  },
+  "138+7467": {
+    "sharedCount": 1,
+    "years": {
+      "own": [
+        [1989, 3, 1, 1, 0, 1, 0, 0, 1, 1, 1, 4, 1, 1, 3, 0, 0, 0, 2, 2, 1, 0, 3, 4, 3, 4, 0],
+        [1985, 7, 3, 2, 2, 3, 5, 1, 2, 1, 3, 6, 2, 1]
+      ],
+      "together": [2026]
+    },
+    "people": [
+      {
+        "id": 138,
+        "name": "Quentin Tarantino",
+        "profilePath": "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg"
+      },
+      {
+        "id": 7467,
+        "name": "David Fincher",
+        "profilePath": "/tpEczFclQZeKAiCeKZZ0adRvtfz.jpg"
+      }
+    ],
+    "posters": [
+      {
+        "path": "/thX8Rs7nfgmPHfCgjoFuRovy49l.jpg",
+        "title": "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH",
+        "year": 2026
+      }
+    ]
   }
 }
