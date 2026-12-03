@@ -74,8 +74,8 @@ const cases: PanelCase[] = [
   {
     name: "person",
     dialogName: "Panel Alpha",
-    // The name in the pair hero's title (a title, not a label: the name stays the button's text).
-    trigger: (page) => page.locator("[data-pair-title]").getByTitle("Details for Panel Alpha", { exact: true }),
+    // Timeline is compact: its lane name, not the Films-only expanded hero, opens the person's details.
+    trigger: (page) => page.locator("[data-lane-head] h2").getByRole("button", { name: "Panel Alpha", exact: true }),
     longContent: true,
   },
 ];
