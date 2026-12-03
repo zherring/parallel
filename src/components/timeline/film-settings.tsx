@@ -94,7 +94,8 @@ export function FilmSettings({
   const rootRef = useRef<HTMLDivElement>(null);
   const sheet = useMediaQuery(PHONE_SHEET_QUERY);
   // The sheet stays for as long as it takes to slide away; the pop-up is gone at once.
-  const { shown, closing, exited } = useSlideOut(open ? true : null);
+  // Key the portal by session: reopening during a pulled exit must not reuse its inline transform or backdrop opacity.
+  const { shown, session, closing, exited } = useSlideOut(open ? true : null);
   const close = () => {
     setOpen(false);
     buttonRef.current?.focus({ preventScroll: true });
@@ -221,7 +222,7 @@ export function FilmSettings({
       </button>
       {shown && createPortal(
         // One box on the body for the backdrop and the dialog: what stays live while the sheet makes the rest of the page inert.
-        <div ref={rootRef} data-settings-root>
+        <div key={session} ref={rootRef} data-settings-root>
         {sheet && (
           <div
             ref={backdropRef}

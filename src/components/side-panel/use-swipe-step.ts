@@ -41,7 +41,25 @@ export function useSwipeStep({ panelRef, contentRef, contentKey, enabled, steppe
   });
   /** A swipe stepped: the way the old content left (-1 to the left), and its exit animation, for the new content's entrance. */
   const leaving = useRef<{ dir: 1 | -1; exit: Animation | null } | null>(null);
+  const fallback = useRef<number | undefined>(undefined);
   const can = stepper !== undefined;
+
+  // Closing (or losing the sequence) wins over a pending swipe. Otherwise its finished callback can reopen the next film.
+  // Layout cleanup runs before the next animation frame, including when the panel unmounts during navigation.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    return () => {
+      const pending = leaving.current;
+      leaving.current = null;
+      pending?.exit?.cancel();
+      window.clearTimeout(fallback.current);
+      content?.getAnimations().forEach((animation) => animation.cancel());
+      if (content) {
+        content.style.transform = "";
+        content.style.opacity = "";
+      }
+    };
+  }, [enabled, can, contentRef]);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -94,6 +112,7 @@ export function useSwipeStep({ panelRef, contentRef, contentKey, enabled, steppe
         return;
       }
       gesture = null;
+      if (leaving.current) return; // one pending step at a time
       // A sheet on the right is put away by a sideways drag (`useSwipeDismiss`), so it does not step.
       if (event.touches.length !== 1 || sidePanelEdge() === "right") return;
       const target = event.target;
@@ -116,6 +135,8 @@ export function useSwipeStep({ panelRef, contentRef, contentKey, enabled, steppe
         }
         // From where the finger crossed the slop: no jump there, and none of the way it has come since is lost.
         const origin = gesture.startX + Math.sign(touch.clientX - gesture.startX) * SLOP;
+        // A new drag takes over from a previous settle or entrance, rather than fighting its animation.
+        contentRef.current?.getAnimations().forEach((animation) => animation.cancel());
         gesture = {
           mode: "dragging",
           id: gesture.id,
@@ -162,9 +183,10 @@ export function useSwipeStep({ panelRef, contentRef, contentKey, enabled, steppe
       leaving.current = { dir: outcome, exit };
       exit.finished.then(
         () => {
+          if (leaving.current?.exit !== exit) return;
           step();
           // If the step changed nothing, the content must not stay gone.
-          window.setTimeout(() => {
+          fallback.current = window.setTimeout(() => {
             exit.cancel();
             if (leaving.current?.exit === exit) leaving.current = null;
           }, 400);
@@ -189,13 +211,14 @@ export function useSwipeStep({ panelRef, contentRef, contentKey, enabled, steppe
   useLayoutEffect(() => {
     const swiped = leaving.current;
     const content = contentRef.current;
-    if (!swiped || !content) return;
+    if (!enabled || !can || !swiped || !content) return;
     leaving.current = null;
+    window.clearTimeout(fallback.current);
     swiped.exit?.cancel();
     const from = -swiped.dir * content.getBoundingClientRect().width * 0.4;
     content.animate([{ transform: `translateX(${from}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], {
       duration: 240,
       easing: SHEET_EASE_OUT,
     });
-  }, [contentKey, contentRef]);
+  }, [contentKey, contentRef, enabled, can]);
 }

@@ -54,6 +54,33 @@ async function finger(page: Page) {
 
 const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
 
+/** Keep an exit pending to exercise close/reopen races without depending on test-runner timing. */
+async function holdExit(page: Page, duration: number, id: string) {
+  await page.evaluate(({ duration, id }) => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (typeof options === "object" && options.duration === duration && options.fill === "forwards") {
+        animation.id = id;
+        animation.pause();
+      }
+      return animation;
+    };
+  }, { duration, id });
+}
+
+/** Two fingers either side of a point, driven through the browser's native gesture pipeline. */
+async function pinch(page: Page, x: number, y: number, from: number, to: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const points = (gap: number) => [{ x: x - gap / 2, y, id: 0 }, { x: x + gap / 2, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(from) });
+  for (let step = 1; step <= 10; step++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(from + ((to - from) * step) / 10) });
+    await page.waitForTimeout(12);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
 test.describe("the landing stage", () => {
   const stage = (page: Page) => page.locator("[data-hero-stage]");
   const link = (page: Page) => page.locator("[data-stage-link]");
@@ -140,11 +167,20 @@ test.describe("the landing stage", () => {
     await page.touchscreen.tap(box.x + box.width / 2, box.y + 40);
     await expect.poll(() => new URL(page.url()).pathname).toBe(href);
   });
+
+  test("pinching the hero preserves native page zoom instead of swiping to another pairing", async ({ page }) => {
+    const { mid, label } = await openLanding(page);
+    await expect(stage(page)).toHaveCSS("touch-action", "pan-y pinch-zoom");
+    await pinch(page, mid.x, mid.y, 120, 240);
+    await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeGreaterThan(1);
+    await expect(link(page)).toHaveAttribute("aria-label", label);
+    expect(new URL(page.url()).pathname).toBe("/");
+  });
 });
 
 test.describe("a details sheet", () => {
   const dialog = (page: Page) => page.getByRole("dialog", { name: "Scroll Alpha", exact: true });
-  const trigger = (page: Page) => page.locator("[data-pair-title]").getByTitle("Details for Scroll Alpha", { exact: true });
+  const trigger = (page: Page) => page.locator("[data-lane-head] h2").getByRole("button", { name: "Scroll Alpha", exact: true });
 
   async function openSheet(page: Page) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -257,7 +293,8 @@ test.describe("a film's sheet", () => {
     await expect(settings).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(settings).toBeHidden();
-    await filmButton(page, id).tap();
+    // The single-row deck can bury this poster under a neighbour. Its keyboard control still opens that exact film.
+    await filmButton(page, id).press("Enter");
     await expect(filmDialog(page, id)).toBeVisible();
     await expect.poll(() => filmDialog(page, id).evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
     return boxOf(filmDialog(page, id));
@@ -326,22 +363,25 @@ test.describe("a film's sheet", () => {
     await touch.flick(rest.x + rest.width / 2, now.y + 20, 0, 60);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
+
+  test("closing a sheet cancels a pending film swipe instead of reopening the next film", async ({ page }) => {
+    const rest = await openFilm(page, 101);
+    // Hold the 130ms exit at release so closing wins deterministically, even on a busy browser.
+    await holdExit(page, 130, "pending-film-swipe");
+    const touch = await finger(page);
+    await touch.flick(rest.x + rest.width / 2, rest.y + rest.height / 2, -60, 0);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => animation.id === "pending-film-swipe"))).toBe(true);
+    const exit = await page.evaluateHandle(() => document.getAnimations().find((animation) => animation.id === "pending-film-swipe"));
+    await page.keyboard.press("Escape");
+    // If closing did not cancel it, let the old exit complete now. It must not open the next film after close.
+    await exit.evaluate((animation) => { if (animation?.playState === "paused") animation.finish(); });
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 3000 });
+    await expect(filmButton(page, 101)).toBeFocused();
+  });
 });
 
 test.describe("the Timeline's track", () => {
   const zoomLabel = (page: Page) => page.getByRole("group", { name: "Zoom", exact: true }).locator("[aria-live]");
-
-  /** Two fingers either side of (x, y), from `from` px apart to `to` px apart, through the browser's input pipeline. */
-  async function pinch(page: Page, x: number, y: number, from: number, to: number) {
-    const cdp = await page.context().newCDPSession(page);
-    const points = (gap: number) => [{ x: x - gap / 2, y, id: 0 }, { x: x + gap / 2, y, id: 1 }];
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(from) });
-    for (let step = 1; step <= 10; step++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(from + ((to - from) * step) / 10) });
-      await page.waitForTimeout(12);
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  }
 
   /** The film whose card is nearest `x` on screen, and how far its middle is from it. */
   const nearestFilm = (page: Page, x: number, id?: string) =>
@@ -458,6 +498,24 @@ test.describe("the gear's settings on a phone", () => {
     await expect(gear(page)).toBeFocused();
     await expect(page.locator("[inert]:not([data-people-bar] [inert])")).toHaveCount(0);
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+  });
+
+  test("reopening settings during a pulled exit starts a fresh sheet without the old drag offset", async ({ page }) => {
+    const rest = await openSettings(page);
+    await holdExit(page, 200, "pending-settings-exit");
+    const touch = await finger(page);
+    await touch.flick(195, rest.y + 12, 0, 60);
+    await expect(settings(page)).toHaveAttribute("inert", "");
+    await gear(page).tap();
+    await expect(settings(page)).toBeVisible();
+    await expect.poll(() => settings(page).evaluate((element) => element.getAnimations().length)).toBe(0);
+    const reopened = await boxOf(settings(page));
+    expect(reopened.y).toBe(rest.y);
+    expect(reopened.y + reopened.height).toBe(740);
+    expect(await settings(page).evaluate((element) => element.style.transform)).toBe("");
+    expect(await page.locator("[data-settings-backdrop]").evaluate((element) => element.style.opacity)).toBe("");
+    await page.keyboard.press("Escape");
+    await expect(gear(page)).toBeFocused();
   });
 
   test("a sheet that has scrolled takes the pull itself, the sheet being its own scroller", async ({ page }) => {

@@ -207,16 +207,20 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
 
   // The panel's Previous and Next (and a swipe on a phone): the films either side of the open one, of those the page shows. The opener stays the control that
   // opened the panel, so closing it hands focus back there.
-  const handleStepFilm = useCallback((id: number) => setPanel(openFilm(id)), []);
+  const handleStepFilm = useCallback((id: number) => setPanel(openFilm(id)), [setPanel]);
   const openFilmId = filmIdOf(panel);
   const neighbours = useMemo(() => {
     if (openFilmId === null) return undefined;
+    // Table navigation follows its selected collaboration, independent of the Timeline's hidden lanes.
+    if (view === "table") {
+      return filmNeighbours(tableRows.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: multi })), openFilmId);
+    }
     const sharedIds = new Set(multi ? sharedNow.map((film) => film.id) : []);
     return filmNeighbours(
       visibleLanes.flatMap((lane) => lane.films.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: sharedIds.has(film.id) }))),
       openFilmId,
     );
-  }, [openFilmId, multi, sharedNow, visibleLanes]);
+  }, [openFilmId, multi, sharedNow, visibleLanes, view, tableRows]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);

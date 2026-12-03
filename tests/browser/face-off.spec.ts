@@ -367,6 +367,35 @@ test.describe("face-off", () => {
     await expect(page).toHaveURL(`${FACE_OFF}?view=timeline`);
   });
 
+  test("film navigation stays within the Table's selected pair, even when a Timeline profile is hidden", async ({ page }) => {
+    await page.route("**/api/movie/*", (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split("/").pop());
+      return route.fulfill({ json: { id, title: `Fixture Film ${id}`, year: 2000, releaseDate: "2000-01-01", posterPath: null, backdropPath: null, runtime: 100, tagline: null, overview: "A film.", genres: [], cast: [], crew: [] } });
+    });
+    await page.goto(`${FACE_OFF}?view=timeline&group=287%2B7467`);
+    await bar(page).getByRole("button", { name: /^People on this page/ }).click();
+    for (const name of ["Brad Pitt", "David Fincher"]) {
+      await page.getByRole("button", { name: `Show ${name}'s films on the timeline`, exact: true }).click();
+    }
+    await page.keyboard.press("Escape");
+    await viewLink(page, "table").click();
+    await expect(page.getByRole("group", { name: "Filter collaborations", exact: true }).getByRole("button", { name: "Pitt & Fincher 4 films", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const opener = page.getByRole("button", { name: "View details for Se7en (1995)", exact: true });
+    await opener.click();
+    const details = page.getByRole("dialog");
+    await expect(details).toHaveAccessibleName("Fixture Film 807");
+    await expect(details.getByRole("button", { name: "Previous film", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 550");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 4922");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 900001");
+    await expect(details.getByRole("button", { name: "Next film", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+  });
+
   test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {
     await page.goto(`${FACE_OFF}?view=timeline`);
     const tarantino = timeline(page).locator("section").filter({ has: page.locator('[data-lane-portrait="138"]') });

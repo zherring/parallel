@@ -580,8 +580,8 @@ export function HeroStage({ pool, fallback }: Props) {
     <div
       ref={root}
       data-hero-stage=""
-      // Up and down is the page's scroll; sideways is the swipe between pairings.
-      className="group/stage relative h-(--stage-h) w-full touch-pan-y [container-type:inline-size]"
+      // Up/down and pinch remain native page gestures; only a one-finger sideways drag changes pairings.
+      className="group/stage relative h-(--stage-h) w-full [touch-action:pan-y_pinch-zoom] [container-type:inline-size]"
       style={{ "--band-w": BAND_WIDTH_CSS, "--core-pad": CORE_PAD_CSS } as CSSProperties}
     >
       {live && shown ? <LiveStage root={root} pool={pool} /> : null}
