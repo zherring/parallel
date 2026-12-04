@@ -215,12 +215,13 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     if (view === "table") {
       return orderedFilmNeighbours(table.rows, openFilmId);
     }
-    const sharedIds = new Set(multi ? sharedNow.map((film) => film.id) : []);
+    // A trio's connectors include pairwise work, not just the all-person intersection.
+    const sharedIds = new Set(multi ? collaborations.flatMap((pair) => pair.films.map((film) => film.id)) : []);
     return filmNeighbours(
       visibleLanes.flatMap((lane) => lane.films.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: sharedIds.has(film.id) }))),
       openFilmId,
     );
-  }, [openFilmId, multi, sharedNow, visibleLanes, view, table.rows]);
+  }, [openFilmId, multi, collaborations, visibleLanes, view, table.rows]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);

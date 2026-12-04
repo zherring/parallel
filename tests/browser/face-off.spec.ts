@@ -435,6 +435,22 @@ test.describe("face-off", () => {
     });
   }
 
+  test("trio Timeline navigation steps through pairwise shared films, including the all-person film", async ({ page }) => {
+    await filmDetails(page);
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const card = (id: number) => timeline(page).locator(`li > button[data-film="${id}"]`).first();
+    await card(807).press("Enter");
+    const details = page.getByRole("dialog");
+    await expect(details).toHaveAccessibleName("Fixture Film 807");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 550", { timeout: 3000 });
+    await page.keyboard.press("Escape");
+    await card(900001).press("Enter");
+    await expect(details).toHaveAccessibleName("Fixture Film 900001");
+    await details.getByRole("button", { name: "Previous film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 466272");
+  });
+
   test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {
     await page.goto(`${FACE_OFF}?view=timeline`);
     const tarantino = timeline(page).locator("section").filter({ has: page.locator('[data-lane-portrait="138"]') });
