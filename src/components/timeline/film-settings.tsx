@@ -62,8 +62,8 @@ interface FilmSettingsPopupProps extends FilmSettingsProps {
   /** The gear button, for what opens something from the sheet (the page bar's "People" row) to hand focus back to it. */
   buttonRef?: RefObject<HTMLButtonElement | null>;
   /**
-   * Whether the pop-up scrolls (and is no taller than the screen), as the flat timeline's does. Off, nothing in it is clipped: a menu
-   * that hangs from something inside it (the Share menu) shows in full.
+   * Whether the desktop pop-up scrolls (and is no taller than the screen). Phone sheets always scroll when needed;
+   * Share fits its menu inside the sheet's clipping bounds without changing its visual treatment.
    */
   scrollable?: boolean;
   /** More in the pop-up, over and under the film options (the page bar's views and layout, and Share and Export). A click inside an element with `data-close-sheet` closes the pop-up. */
@@ -246,7 +246,8 @@ export function FilmSettings({
             sheet
               ? "inset-x-0 bottom-0 rounded-t-2xl border-t px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl shadow-black/60"
               : "w-80 max-w-[calc(100vw-1rem)] rounded-lg border p-3 shadow-xl shadow-black/40",
-            scrollable && "max-h-[calc(100dvh-1rem)] overflow-y-auto",
+            (sheet || scrollable) && "max-h-[calc(100dvh-1rem)] overflow-y-auto",
+            sheet && "overscroll-contain",
           )}
           style={sheet ? undefined : position ? { left: position.left, top: position.top } : { visibility: "hidden" }}
           // A choice that moves the page on (a view chosen in the sheet) closes it: the sheet would be left over the new view.

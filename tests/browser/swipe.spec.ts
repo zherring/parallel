@@ -518,21 +518,21 @@ test.describe("the gear's settings on a phone", () => {
     await expect(gear(page)).toBeFocused();
   });
 
-  test("a sheet that has scrolled takes the pull itself, the sheet being its own scroller", async ({ page }) => {
+  test("a real short-phone Settings sheet scrolls its own content before a pull can dismiss it", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
     await openSettings(page);
-    // The bar's settings never scroll (nothing in them is clipped): make this one a short scroller, as `scrollable` does, and scroll it.
+    await expect.poll(() => settings(page).evaluate((element) => element.scrollHeight - element.clientHeight), { timeout: 3000 }).toBeGreaterThan(0);
+    // No injected overflow styles: the production sheet must really be its own scroller.
     await settings(page).evaluate((element) => {
-      element.style.maxHeight = "220px";
-      element.style.overflowY = "auto";
-      element.scrollTop = 60;
+      element.scrollTop = 30;
     });
-    expect(await settings(page).evaluate((element) => element.scrollTop)).toBe(60);
+    expect(await settings(page).evaluate((element) => element.scrollTop)).toBe(30);
     const rest = await boxOf(settings(page));
     const touch = await finger(page);
-    await touch.down(195, rest.y + 100);
-    await touch.move(195, rest.y + 150);
+    await touch.down(160, rest.y + 100);
+    await touch.move(160, rest.y + 140);
     expect((await boxOf(settings(page))).y).toBe(rest.y);
-    expect(await settings(page).evaluate((element) => element.scrollTop)).toBeLessThan(60);
+    expect(await settings(page).evaluate((element) => element.scrollTop)).toBeLessThan(30);
     await touch.up(160);
     await expect(settings(page)).toBeVisible();
   });

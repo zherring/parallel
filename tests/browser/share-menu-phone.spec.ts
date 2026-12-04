@@ -11,6 +11,8 @@ test.beforeEach(async ({ next }) => {
 const VIEWPORTS = [
   { width: 390, height: 600 },
   { width: 360, height: 600 },
+  { width: 320, height: 480 },
+  { width: 375, height: 553 },
 ] as const;
 /** Every action the menu has, in order, once the browser can share (`navigator.share`, stubbed: not every engine has it) and copy an image. */
 const ACTIONS = ["Post on X", "Post on Bluesky", "Copy link", "Copy image", "More..."];
@@ -27,6 +29,10 @@ for (const view of ["timeline", "depth"] as const) {
       await gear.click();
       const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
       await expect(sheet).toBeVisible();
+      await expect.poll(async () => {
+        const box = (await sheet.boundingBox())!;
+        return box.y >= 8 && box.y + box.height <= height;
+      }, { timeout: 3000 }).toBe(true);
       const share = sheet.getByRole("button", { name: "Share", exact: true });
       await share.click();
 
@@ -41,6 +47,7 @@ for (const view of ["timeline", "depth"] as const) {
       await expect.poll(async () => inside((await menu.locator("xpath=..").boundingBox())!)).toBe(true);
       for (let index = 0; index < ACTIONS.length; index++) {
         const item = items.nth(index);
+        await item.scrollIntoViewIfNeeded();
         await expect(item).toContainText(ACTIONS[index].replace("...", ""));
         // Reachable as a visitor reaches it: on the screen where the pointer would land, with nothing over it (a trial click checks both).
         expect(inside((await item.boundingBox())!), ACTIONS[index]).toBe(true);
