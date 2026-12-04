@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filmNeighbours } from "@/lib/film-sequence";
+import { filmNeighbours, orderedFilmNeighbours } from "@/lib/film-sequence";
 
 const film = (id: number, releaseDate: string, shared = false) => ({ id, releaseDate, shared });
 
@@ -35,5 +35,21 @@ describe("filmNeighbours", () => {
   it("orders films of one day by id, and an undated film first", () => {
     const same = [film(9, "2000-01-01"), film(7, "2000-01-01"), film(8, "")];
     expect(filmNeighbours(same, 7)).toEqual({ prev: 8, next: 9 });
+  });
+});
+
+describe("orderedFilmNeighbours", () => {
+  const rows = [film(5, "2020-01-01"), film(1, "1990-01-01"), film(4, "2010-01-01")];
+
+  it("follows the supplied row order without sorting by date", () => {
+    expect(orderedFilmNeighbours(rows, 1)).toEqual({ prev: 5, next: 4 });
+    expect(orderedFilmNeighbours(rows, 5)).toEqual({ prev: null, next: 1 });
+    expect(orderedFilmNeighbours(rows, 4)).toEqual({ prev: 1, next: null });
+  });
+
+  it("has no neighbours when no row is open or the row is absent", () => {
+    expect(orderedFilmNeighbours(rows, null)).toEqual({ prev: null, next: null });
+    expect(orderedFilmNeighbours(rows, 99)).toEqual({ prev: null, next: null });
+    expect(orderedFilmNeighbours([], 1)).toEqual({ prev: null, next: null });
   });
 });

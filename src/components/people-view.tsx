@@ -36,7 +36,7 @@ import { montagePosters } from "@/lib/portrait-treatment";
 import { MINOR_TOGGLE_LABEL } from "@/lib/roles";
 import type { ShareInput } from "@/lib/share";
 import { sharedFilms, sharedFilmsPairwise, upcomingSharedFilms, type PairShared } from "@/lib/shared";
-import { filmNeighbours } from "@/lib/film-sequence";
+import { filmNeighbours, orderedFilmNeighbours } from "@/lib/film-sequence";
 import { filmIdOf, openFilm, openPerson, personIdOf, type PanelTarget, type PersonPanelAccess } from "@/lib/side-panel";
 import type { PersonTimeline, SharedFilm } from "@/lib/types";
 
@@ -211,16 +211,16 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
   const openFilmId = filmIdOf(panel);
   const neighbours = useMemo(() => {
     if (openFilmId === null) return undefined;
-    // Table navigation follows its selected collaboration, independent of the Timeline's hidden lanes.
+    // Table navigation follows the selected collaboration in the exact order currently shown (and exported).
     if (view === "table") {
-      return filmNeighbours(tableRows.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: multi })), openFilmId);
+      return orderedFilmNeighbours(table.rows, openFilmId);
     }
     const sharedIds = new Set(multi ? sharedNow.map((film) => film.id) : []);
     return filmNeighbours(
       visibleLanes.flatMap((lane) => lane.films.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: sharedIds.has(film.id) }))),
       openFilmId,
     );
-  }, [openFilmId, multi, sharedNow, visibleLanes, view, tableRows]);
+  }, [openFilmId, multi, sharedNow, visibleLanes, view, table.rows]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);

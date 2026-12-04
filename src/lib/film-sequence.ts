@@ -15,6 +15,14 @@ export interface FilmNeighbours {
 
 export const NO_NEIGHBOURS: FilmNeighbours = { prev: null, next: null };
 
+/** Neighbours in an already ordered view, such as the Table's current sort. Does not reorder or filter its rows. */
+export function orderedFilmNeighbours(films: readonly { id: number }[], id: number | null): FilmNeighbours {
+  if (id === null) return NO_NEIGHBOURS;
+  const index = films.findIndex((film) => film.id === id);
+  if (index < 0) return NO_NEIGHBOURS;
+  return { prev: films[index - 1]?.id ?? null, next: films[index + 1]?.id ?? null };
+}
+
 /**
  * The films either side of `id`, in release order (ties by id, so the order is stable). A film the people made together steps
  * through the films they made together, which is what a pair's page is about; any other film steps through every film the
@@ -34,6 +42,5 @@ export function filmNeighbours(films: readonly SequenceFilm[], id: number | null
   const order = [...byId.values()]
     .filter((film) => !current.shared || film.shared)
     .sort((a, b) => a.releaseDate.localeCompare(b.releaseDate) || a.id - b.id);
-  const index = order.findIndex((film) => film.id === id);
-  return { prev: order[index - 1]?.id ?? null, next: order[index + 1]?.id ?? null };
+  return orderedFilmNeighbours(order, id);
 }
