@@ -364,6 +364,23 @@ test.describe("a film's sheet", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("film stepping announces the new title politely without moving focus or changing the visible layout", async ({ page }) => {
+    await openFilm(page, 101);
+    const details = page.getByRole("dialog");
+    const announcement = details.locator("[data-film-announcement]");
+    await expect(announcement).toHaveAttribute("aria-live", "polite", { timeout: 3000 });
+    await expect(announcement).toHaveAttribute("aria-atomic", "true");
+    await details.getByRole("button", { name: "Next film", exact: true }).press("Enter");
+    await expect(announcement).toHaveText("Scroll Film 102");
+    await expect(details.getByRole("button", { name: "Next film", exact: true })).toBeFocused();
+    await details.getByRole("button", { name: "Previous film", exact: true }).press("Enter");
+    await expect(announcement).toHaveText("Scroll Film 101");
+    await expect(details.getByRole("button", { name: "Previous film", exact: true })).toBeFocused();
+    const box = (await announcement.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(1);
+  });
+
   test("closing a sheet cancels a pending film swipe instead of reopening the next film", async ({ page }) => {
     const rest = await openFilm(page, 101);
     // Hold the 130ms exit at release so closing wins deterministically, even on a busy browser.

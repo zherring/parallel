@@ -96,6 +96,10 @@ function FilmDialog({
     >
       {({ titleId, scrollRef }) => (
         <>
+          {/* Stepping keeps focus on its arrow. Announce the resolved title without adding visible UI or moving focus. */}
+          <p data-film-announcement aria-live="polite" aria-atomic="true" className="sr-only">
+            {state.status === "success" && !closing ? state.film.title : ""}
+          </p>
           {state.status === "success" && (
             <FilmContent
               film={state.film}
