@@ -36,6 +36,7 @@ import { montagePosters } from "@/lib/portrait-treatment";
 import { MINOR_TOGGLE_LABEL } from "@/lib/roles";
 import type { ShareInput } from "@/lib/share";
 import { sharedFilms, sharedFilmsPairwise, upcomingSharedFilms, type PairShared } from "@/lib/shared";
+import { filmNeighbours, orderedFilmNeighbours } from "@/lib/film-sequence";
 import { filmIdOf, openFilm, openPerson, personIdOf, type PanelTarget, type PersonPanelAccess } from "@/lib/side-panel";
 import type { PersonTimeline, SharedFilm } from "@/lib/types";
 
@@ -203,6 +204,24 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
     rememberOpener(trigger ?? null);
     setPanel(openFilm(id));
   }, [setPanel]);
+
+  // The panel's Previous and Next (and a swipe on a phone): the films either side of the open one, of those the page shows. The opener stays the control that
+  // opened the panel, so closing it hands focus back there.
+  const handleStepFilm = useCallback((id: number) => setPanel(openFilm(id)), [setPanel]);
+  const openFilmId = filmIdOf(panel);
+  const neighbours = useMemo(() => {
+    if (openFilmId === null) return undefined;
+    // Table navigation follows the selected collaboration in the exact order currently shown (and exported).
+    if (view === "table") {
+      return orderedFilmNeighbours(table.rows, openFilmId);
+    }
+    // A trio's connectors include pairwise work, not just the all-person intersection.
+    const sharedIds = new Set(multi ? collaborations.flatMap((pair) => pair.films.map((film) => film.id)) : []);
+    return filmNeighbours(
+      visibleLanes.flatMap((lane) => lane.films.map((film) => ({ id: film.id, releaseDate: film.releaseDate, shared: sharedIds.has(film.id) }))),
+      openFilmId,
+    );
+  }, [openFilmId, multi, collaborations, visibleLanes, view, table.rows]);
 
   const handleOpenPerson = useCallback((id: number, trigger?: Element | null) => {
     rememberOpener(trigger ?? null);
@@ -375,7 +394,7 @@ function PeopleViewInner({ timelines, shared, pairwise, today, clippings, critic
           />
         )}
       </div>
-      <FilmPanel filmId={filmIdOf(panel)} peopleInView={people} onClose={handleClose} />
+      <FilmPanel filmId={filmIdOf(panel)} peopleInView={people} onClose={handleClose} neighbours={neighbours} onStep={handleStepFilm} />
       <PersonPanel
         entry={personPanel.entries.find((entry) => entry.person.id === personIdOf(panel)) ?? null}
         peopleInView={people}

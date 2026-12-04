@@ -140,10 +140,24 @@ export function ShareMenu({ input, onStatus, className }: ShareMenuProps) {
     const button = buttonRef.current;
     const menu = menuRef.current;
     if (!button || !menu) return;
+    // A phone's Settings sheet can scroll. Keep the same floating menu, but fit it inside every ancestor that could clip it.
+    // Body/root overflow locks the page rather than clipping to its content box, so the viewport owns those bounds.
+    const clippingParents: HTMLElement[] = [];
+    for (let parent = menu.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (/auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) clippingParents.push(parent);
+    }
     const place = () => {
       // The menu's height as its content has it (what it would be uncapped): its scrollable height and its borders.
       const natural = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
-      const next = fitMenu(button.getBoundingClientRect(), natural, window.innerHeight, { gap: MENU_GAP, margin: MENU_GAP });
+      let top = 0;
+      let bottom = window.innerHeight;
+      for (const parent of clippingParents) {
+        const box = parent.getBoundingClientRect();
+        top = Math.max(top, box.top + parent.clientTop);
+        bottom = Math.min(bottom, box.top + parent.clientTop + parent.clientHeight);
+      }
+      const anchor = button.getBoundingClientRect();
+      const next = fitMenu({ top: anchor.top - top, bottom: anchor.bottom - top }, natural, Math.max(0, bottom - top), { gap: MENU_GAP, margin: MENU_GAP });
       setFit((previous) => (previous?.up === next.up && previous.maxHeight === next.maxHeight ? previous : next));
     };
     place();
@@ -151,6 +165,7 @@ export function ShareMenu({ input, onStatus, className }: ShareMenuProps) {
     window.addEventListener("scroll", place, true);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     observer?.observe(menu);
+    clippingParents.forEach((parent) => observer?.observe(parent));
     return () => {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);

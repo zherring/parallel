@@ -26,6 +26,13 @@ const shot = async (page: Page, name: string) => {
 const laneNames = (page: Page) => timeline(page).locator("section h2").allTextContents();
 const laneHeights = (page: Page) => timeline(page).locator("section").evaluateAll((lanes) => lanes.map((lane) => lane.getBoundingClientRect().height));
 
+async function filmDetails(page: Page) {
+  await page.route("**/api/movie/*", (route) => {
+    const id = Number(new URL(route.request().url()).pathname.split("/").pop());
+    return route.fulfill({ json: { id, title: `Fixture Film ${id}`, year: 2000, releaseDate: "2000-01-01", posterPath: null, backdropPath: null, runtime: 100, tagline: null, overview: "A film.", genres: [], cast: [], crew: [] } });
+  });
+}
+
 async function expectFittedLanes(page: Page, count: number) {
   await expect.poll(async () => {
     const axis = (await timeline(page).locator("[data-axis]").boundingBox())!;
@@ -365,6 +372,83 @@ test.describe("face-off", () => {
     await page.keyboard.press("Escape");
     await expect(name).toBeFocused();
     await expect(page).toHaveURL(`${FACE_OFF}?view=timeline`);
+  });
+
+  test("film navigation stays within the Table's selected pair, even when a Timeline profile is hidden", async ({ page }) => {
+    await filmDetails(page);
+    await page.goto(`${FACE_OFF}?view=timeline&group=287%2B7467`);
+    await bar(page).getByRole("button", { name: /^People on this page/ }).click();
+    for (const name of ["Brad Pitt", "David Fincher"]) {
+      await page.getByRole("button", { name: `Show ${name}'s films on the timeline`, exact: true }).click();
+    }
+    await page.keyboard.press("Escape");
+    await viewLink(page, "table").click();
+    await expect(page.getByRole("group", { name: "Filter collaborations", exact: true }).getByRole("button", { name: "Pitt & Fincher 4 films", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const opener = page.getByRole("button", { name: "View details for Se7en (1995)", exact: true });
+    await opener.click();
+    const details = page.getByRole("dialog");
+    await expect(details).toHaveAccessibleName("Fixture Film 807");
+    await expect(details.getByRole("button", { name: "Previous film", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 550");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 4922");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 900001");
+    await expect(details.getByRole("button", { name: "Next film", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+  });
+
+  for (const [sort, order] of [
+    ["year", [900001, 4922, 550, 807]],
+    ["rating", [550, 807, 900001, 4922]],
+    ["box-office", [807, 4922, 550, 900001]],
+  ] as const) {
+    test(`Table film navigation follows its ${sort} sort instead of release order`, async ({ page }) => {
+      await filmDetails(page);
+      const ratings = new Map([[550, 9.9], [807, 9.1], [900001, 8.5], [4922, 7]]);
+      const revenues = new Map([[807, 400_000_000], [4922, 300_000_000], [550, 200_000_000], [900001, 100_000_000]]);
+      await page.route("**/api/film-metrics?*", (route) => {
+        const ids = new URL(route.request().url()).searchParams.get("ids")!.split(",").map(Number);
+        return route.fulfill({ json: { results: Object.fromEntries(ids.map((id) => [id, {
+          voteAverage: ratings.get(id) ?? 5, voteCount: 1000, revenue: revenues.get(id) ?? 0,
+          budget: 10_000_000, releaseDate: "2000-01-01", awards: null,
+        }])) } });
+      });
+      await page.goto(`${FACE_OFF}?view=table&group=287%2B7467&sort=${sort}&dir=desc`);
+      const rows = page.locator("[data-film-row]").filter({ visible: true });
+      await expect(rows).toHaveCount(4);
+      await expect.poll(() => rows.evaluateAll((elements) => elements.map((element) => Number(element.getAttribute("data-film-row"))))).toEqual([...order]);
+      const opener = rows.first().getByRole("button", { name: /^View details for/ });
+      await opener.click();
+      const details = page.getByRole("dialog");
+      await expect(details).toHaveAccessibleName(`Fixture Film ${order[0]}`);
+      await expect(details.getByRole("button", { name: "Previous film", exact: true })).toHaveAttribute("aria-disabled", "true", { timeout: 3000 });
+      for (const id of order.slice(1)) {
+        await details.getByRole("button", { name: "Next film", exact: true }).click();
+        await expect(details).toHaveAccessibleName(`Fixture Film ${id}`, { timeout: 3000 });
+      }
+      await expect(details.getByRole("button", { name: "Next film", exact: true })).toHaveAttribute("aria-disabled", "true");
+      await details.getByRole("button", { name: "Previous film", exact: true }).click();
+      await expect(details).toHaveAccessibleName(`Fixture Film ${order[2]}`);
+    });
+  }
+
+  test("trio Timeline navigation steps through pairwise shared films, including the all-person film", async ({ page }) => {
+    await filmDetails(page);
+    await page.goto(`${FACE_OFF}?view=timeline`);
+    const card = (id: number) => timeline(page).locator(`li > button[data-film="${id}"]`).first();
+    await card(807).press("Enter");
+    const details = page.getByRole("dialog");
+    await expect(details).toHaveAccessibleName("Fixture Film 807");
+    await details.getByRole("button", { name: "Next film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 550", { timeout: 3000 });
+    await page.keyboard.press("Escape");
+    await card(900001).press("Enter");
+    await expect(details).toHaveAccessibleName("Fixture Film 900001");
+    await details.getByRole("button", { name: "Previous film", exact: true }).click();
+    await expect(details).toHaveAccessibleName("Fixture Film 466272");
   });
 
   test("summary dots use connector colors, with no misleading single color for mixed collaborations", async ({ page }) => {

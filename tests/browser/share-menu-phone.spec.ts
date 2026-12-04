@@ -1,7 +1,7 @@
 import { PEOPLE_PATH, expect, test } from "./fixtures";
 
-// The Share menu hangs from the Share button in the gear's sheet. On a short phone (600px tall) that button is low in the sheet, and a menu that always opened
-// downward ran off the bottom of the screen: "Copy image" in Chromium, "More..." in Safari too (src/components/timeline/share-menu.tsx, `fitMenu`).
+// The Share menu hangs from the Share button in the gear's sheet, which on a phone is at the bottom of the screen: the button is low on it, and a menu that
+// always opened downward ran off the bottom of the screen: "Copy image" in Chromium, "More..." in Safari too (src/components/timeline/share-menu.tsx, `fitMenu`).
 
 // Activate the server-side fetch fixtures before any test navigates to a people page.
 test.beforeEach(async ({ next }) => {
@@ -11,6 +11,8 @@ test.beforeEach(async ({ next }) => {
 const VIEWPORTS = [
   { width: 390, height: 600 },
   { width: 360, height: 600 },
+  { width: 320, height: 480 },
+  { width: 375, height: 553 },
 ] as const;
 /** Every action the menu has, in order, once the browser can share (`navigator.share`, stubbed: not every engine has it) and copy an image. */
 const ACTIONS = ["Post on X", "Post on Bluesky", "Copy link", "Copy image", "More..."];
@@ -27,6 +29,10 @@ for (const view of ["timeline", "depth"] as const) {
       await gear.click();
       const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
       await expect(sheet).toBeVisible();
+      await expect.poll(async () => {
+        const box = (await sheet.boundingBox())!;
+        return box.y >= 8 && box.y + box.height <= height;
+      }, { timeout: 3000 }).toBe(true);
       const share = sheet.getByRole("button", { name: "Share", exact: true });
       await share.click();
 
@@ -41,6 +47,7 @@ for (const view of ["timeline", "depth"] as const) {
       await expect.poll(async () => inside((await menu.locator("xpath=..").boundingBox())!)).toBe(true);
       for (let index = 0; index < ACTIONS.length; index++) {
         const item = items.nth(index);
+        await item.scrollIntoViewIfNeeded();
         await expect(item).toContainText(ACTIONS[index].replace("...", ""));
         // Reachable as a visitor reaches it: on the screen where the pointer would land, with nothing over it (a trial click checks both).
         expect(inside((await item.boundingBox())!), ACTIONS[index]).toBe(true);
@@ -59,7 +66,7 @@ for (const view of ["timeline", "depth"] as const) {
   }
 }
 
-test("on a tall phone the menu still opens downward, under the Share button", async ({ page }) => {
+test("on a tall phone too the menu opens upward: the sheet is at the bottom of the screen, so the Share button always is", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${PEOPLE_PATH}?view=timeline`);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -70,5 +77,8 @@ test("on a tall phone the menu still opens downward, under the Share button", as
   const menu = sheet.getByRole("menu");
   await expect(menu).toBeVisible();
   const shareBox = (await share.boundingBox())!;
-  await expect.poll(async () => (await menu.locator("xpath=..").boundingBox())!.y).toBeGreaterThanOrEqual(shareBox.y + shareBox.height);
+  await expect.poll(async () => {
+    const box = (await menu.locator("xpath=..").boundingBox())!;
+    return box.y >= 0 && box.y + box.height <= shareBox.y;
+  }).toBe(true);
 });
